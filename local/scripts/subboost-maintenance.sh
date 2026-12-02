@@ -93,6 +93,20 @@ check_web_update_host() {
     [ -f "$WEB_UPDATE_OWNER" ] && [ -d "$BACKUP_DIR" ] || die "Incomplete web update setup."
 }
 
+probe_install_owner_acl() {
+  local directory="$1" uid="$2" probe identity outcome=0
+  probe="$(mktemp -d -- "$directory/.subboost-acl.XXXXXXXXXX")" || return 1
+  identity="$(temp_directory_identity "$probe")" || return 1
+  (
+    [ ! -L "$probe" ] && cd -- "$probe" &&
+      [ "$(temp_directory_identity .)" = "$identity" ] &&
+      root_controls_path . &&
+      setfacl -m "u:$uid:r-x" -- .
+  ) || outcome=1
+  [ "$(temp_directory_identity "$probe")" = "$identity" ] && rmdir -- "$probe" || return 1
+  return "$outcome"
+}
+
 prepare_managed_installation() {
   local uid backup path
   for path in /opt /usr /usr/local /usr/local/bin /usr/local/bin/subboost; do
@@ -113,6 +127,12 @@ prepare_managed_installation() {
   [[ "$uid" =~ ^[0-9]+$ ]] || die "Invalid installation owner."
   if [ "$uid" != 0 ]; then
     command -v setfacl >/dev/null || die "Install the acl package to preserve the installation owner's access."
+    probe_install_owner_acl "$SUBBOOST_HOME" "$uid" ||
+      die "Cannot preserve the installation owner's ACL in $SUBBOOST_HOME."
+    if [ -d "$BACKUP_DIR" ]; then
+      probe_install_owner_acl "$BACKUP_DIR" "$uid" ||
+        die "Cannot preserve the installation owner's ACL in $BACKUP_DIR."
+    fi
   fi
 
   # Enabling as root approves the existing local configuration. Replace the
