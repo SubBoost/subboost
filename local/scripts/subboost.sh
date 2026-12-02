@@ -25,11 +25,11 @@ sudo_do() {
 
 prepare_private_directory() {
   local directory="$1"
-  sudo_do mkdir -p "$directory"
   if [ -f "$WEB_UPDATE_OWNER" ]; then
     # Managed directories already have their private mode and installer ACL.
     [ -d "$directory" ] || return 1
   else
+    sudo_do mkdir -p "$directory"
     sudo_do chmod 700 "$directory"
     if ! is_root; then sudo_do chown "$(id -u):$(id -g)" "$directory"; fi
   fi
@@ -412,13 +412,14 @@ status_cmd() {
 
 update_cmd() {
   if [ -f "$WEB_UPDATE_COMPOSE" ] && ! [[ /dev/fd/9 -ef "$WEB_UPDATE_LOCK" ]]; then
-    (flock -n 9 || die "A SubBoost update is already running."; update_locked) 9<"$WEB_UPDATE_LOCK"
+    (update_locked) 9<"$WEB_UPDATE_LOCK"
   else
     update_locked
   fi
 }
 
 update_locked() {
+  if [ -f "$WEB_UPDATE_COMPOSE" ]; then flock -n 9 || die "A SubBoost update is already running."; fi
   local web_update="${SUBBOOST_WEB_UPDATE:-0}"
   load_env
   prepare_temp_directory
