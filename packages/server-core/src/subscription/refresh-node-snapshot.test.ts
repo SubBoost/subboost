@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { load } from "js-yaml";
+import { prepareRefreshCacheResult } from "./refresh-cache-result";
 import { refreshNodeSnapshot } from "./refresh-node-snapshot";
+import { importSubscriptionFromUrl } from "./source-import";
 import type { ParsedNode } from "@subboost/core/types/node";
 import { SOURCE_IDS_KEY } from "@subboost/core/subscription/node-source-state";
 import * as parser from "@subboost/core/parser";
@@ -74,6 +77,67 @@ describe("refreshNodeSnapshot", () => {
 
     expect(result.nodes).toEqual([expect.objectContaining({ name: "New Node", _originName: "New Node" })]);
     expect(Array.from(result.renameMap ?? [])).toEqual([["Old Node", "New Node"]]);
+  });
+
+  it.each(["yaml", "url"] as const)("refreshes shared-connection originals from a %s source without losing aliases or mappings", async (type) => {
+    const names = ["Traffic: 10 GB", "Expire: tomorrow", "HK 01", "HK 01"];
+    const content = [
+      "proxies:",
+      ...names.map((name) =>
+        `  - {name: "${name}", type: trojan, server: local.subboost.test, port: 443, password: fixture}`
+      ),
+    ].join("\n");
+    const config = {
+      sources: [{
+        id: "source",
+        type,
+        content: type === "url" ? "https://local.subboost.test/sub" : content,
+        tag: "New",
+        nameTemplate: "{tag}-{name}",
+        lastParsedTag: "Old",
+        lastParsedNameTemplate: "{tag}-{name}",
+      }],
+      nodeNameFilter: { enabled: true, excludeRegexes: ["^Traffic:"] },
+      listenerPorts: { "My Hong Kong": 12000, "Old-Expire: tomorrow": 12001 },
+      dialerProxyGroups: [{
+        id: "relay", name: "Relay", type: "select", relayNodes: ["DIRECT"], targetNodes: ["My Hong Kong"],
+      }],
+    };
+    const storedNodes: ParsedNode[] = names.slice(0, 3).map((name) => ({
+      ...node,
+      name: name === "HK 01" ? "My Hong Kong" : `Old-${name}`,
+      _originName: name,
+      _sourceIds: ["source"],
+    }));
+    const snapshot = await refreshNodeSnapshot({
+      config,
+      urls: [],
+      storedNodes,
+      fetchUrlNodes: async () => {
+        const result = await importSubscriptionFromUrl(
+          { url: "https://local.subboost.test/sub" },
+          { fetchText: async () => ({ ok: true, content, headers: {} }), userAgents: ["fixture"] }
+        );
+        if (!result.ok) throw new Error("Fixture URL import failed");
+        return { ok: true, nodes: result.parsedNodes, headers: {} };
+      },
+    });
+    expect(snapshot.nodes).toEqual([
+      expect.objectContaining({ name: "New-Traffic: 10 GB", _originName: names[0] }),
+      expect.objectContaining({ name: "New-Expire: tomorrow", _originName: names[1] }),
+      expect.objectContaining({ name: "My Hong Kong", _originName: names[2] }),
+    ]);
+    const refresh = prepareRefreshCacheResult({ config, snapshot, maxNodesPerSubscription: 10 });
+    if (!refresh.ok) throw new Error(refresh.reason);
+    expect(refresh.cacheEntry.nodes).toEqual(snapshot.nodes);
+    expect(refresh.refreshedConfig.listenerPorts).toEqual({ "My Hong Kong": 12000, "New-Expire: tomorrow": 12001 });
+    expect(load(refresh.generatedYaml)).toMatchObject({
+      proxies: [{ name: "New-Expire: tomorrow" }, { name: "My Hong Kong", "dialer-proxy": "Relay" }],
+      listeners: [
+        expect.objectContaining({ port: 12001, proxy: "New-Expire: tomorrow" }),
+        expect.objectContaining({ port: 12000, proxy: "My Hong Kong" }),
+      ],
+    });
   });
 
   it("detaches proxy-provider source nodes and still collects supplemental userinfo", async () => {

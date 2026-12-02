@@ -44,6 +44,7 @@ export type NodeNameFilterValidationResult =
     };
 
 export type NodeNameFilterResult = {
+  hasActiveRules: boolean;
   rawNodes: ParsedNode[];
   effectiveNodes: ParsedNode[];
   excludedNodes: ParsedNode[];
@@ -240,8 +241,10 @@ export function resolveNodeNameFilter(
   const parsed = inspectNodeNameFilterConfig(configValue);
   if (!parsed.ok) throw new NodeNameFilterConfigError(parsed.errors);
 
-  if (!parsed.parsed.config.enabled) {
+  const { config, compiledIncludes, compiledRegexes } = parsed.parsed;
+  if (!config.enabled || (!compiledIncludes.length && !compiledRegexes.length)) {
     return {
+      hasActiveRules: false,
       rawNodes,
       effectiveNodes: rawNodes,
       excludedNodes: [],
@@ -255,7 +258,6 @@ export function resolveNodeNameFilter(
   const excludedNodes: ParsedNode[] = [];
   for (const node of rawNodes) {
     const originName = getNodeOriginName(node);
-    const { compiledIncludes, compiledRegexes } = parsed.parsed;
     if ((compiledIncludes.length > 0 && !compiledIncludes.some((regex) => regex.test(originName))) ||
         compiledRegexes.some((regex) => regex.test(originName))) {
       excludedNodes.push(node);
@@ -265,6 +267,7 @@ export function resolveNodeNameFilter(
   }
 
   return {
+    hasActiveRules: true,
     rawNodes,
     effectiveNodes,
     excludedNodes,
