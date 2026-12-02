@@ -228,6 +228,22 @@ describe("source node refresh helpers", () => {
     expect(result.nodes[0]).not.toHaveProperty(SOURCE_IDS_KEY);
   });
 
+  it.each([
+    { description: "two previous originals", origins: ["Old A", "Old B"] },
+    { description: "only an approximate endpoint match", origins: ["Old A"], server: "203.0.113.2" },
+    { description: "smart matching disabled", origins: ["Old A"], smartNodeMatchingEnabled: false },
+  ])("does not transfer a binding with $description", ({ origins, server, smartNodeMatchingEnabled }) => {
+    const state = origins.map((origin) => ssNode(`Alias ${origin}`, {
+      server: "203.0.113.1", [ORIGIN_NAME_KEY]: origin, [SOURCE_IDS_KEY]: ["source-a"],
+    }));
+    const parsed = prepareSourceParsedNodes(["Fresh A", "Fresh B"].map((name) =>
+      ssNode(name, { server: server ?? "203.0.113.1" })
+    ), {});
+    const result = mergeParsedSourceNodes(state, parsed, [], { sourceId: "source-a", smartNodeMatchingEnabled });
+    expect(result.nodes.map(({ name }) => name)).toEqual(["Fresh A", "Fresh B"]);
+    expect(result.renameMap.size).toBe(0);
+  });
+
   it("keeps source insertion position and renames colliding refreshed nodes", () => {
     const state = [
       ssNode("Before"),

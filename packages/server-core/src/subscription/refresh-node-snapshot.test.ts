@@ -79,6 +79,35 @@ describe("refreshNodeSnapshot", () => {
     expect(Array.from(result.renameMap ?? [])).toEqual([["Old Node", "New Node"]]);
   });
 
+  it("moves a legacy alias and listener to the first exact connection match once", async () => {
+    const sourceId = "source";
+    const config = {
+      sources: [{ id: sourceId, type: "url", content: "https://local.subboost.test/sub" }],
+      listenerPorts: { "My HK": 12000 },
+    };
+    const linked = { ...node, name: "My HK", _originName: "HK Old", [SOURCE_IDS_KEY]: [sourceId] };
+    const newer = { ...node, name: "HK New" };
+    const spare = { ...node, name: "HK Spare" };
+    const refresh = (storedNodes: ParsedNode[], nodes: ParsedNode[]) => refreshNodeSnapshot({
+      config, urls: [], storedNodes, fetchUrlNodes: async () => ({ ok: true, nodes, headers: {} }),
+    });
+    const migrated = await refresh([linked], [newer, spare]);
+    const reordered = await refresh(migrated.nodes, [spare, newer]);
+    for (const snapshot of [migrated, reordered]) {
+      expect(snapshot.nodes).toEqual([
+        expect.objectContaining({ name: "My HK", _originName: "HK New" }),
+        expect.objectContaining({ name: "HK Spare", _originName: "HK Spare" }),
+      ]);
+      const cached = prepareRefreshCacheResult({ config, snapshot, maxNodesPerSubscription: 10 });
+      if (!cached.ok) throw new Error(cached.reason);
+      expect(cached.refreshedConfig.listenerPorts).toEqual(config.listenerPorts);
+      expect(load(cached.generatedYaml)).toMatchObject({
+        proxies: [{ name: "My HK" }, { name: "HK Spare" }],
+        listeners: [expect.objectContaining({ port: 12000, proxy: "My HK" })],
+      });
+    }
+  });
+
   it.each(["yaml", "url"] as const)("refreshes shared-connection originals from a %s source without losing aliases or mappings", async (type) => {
     const names = ["Traffic: 10 GB", "Expire: tomorrow", "HK 01", "HK 01"];
     const content = [
