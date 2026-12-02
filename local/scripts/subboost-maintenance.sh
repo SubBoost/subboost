@@ -154,7 +154,6 @@ enable_web_update_cmd() {
     command -v flock >/dev/null || die "Web updates require systemd and flock."
   prepare_managed_installation
   load_env
-  compose config >/dev/null
 
   cat > "$TMP_DIR/web-update-tmpfiles" <<'EOF'
 d /run/subboost-web-update 0755 root root -
@@ -204,8 +203,8 @@ EOF
   atomic_install_file "$TMP_DIR/web-update-compose" "$WEB_UPDATE_COMPOSE" 644
   check_web_update_host
   systemctl daemon-reload
-  systemctl enable --now subboost-web-update.path
   compose up -d --no-deps app
+  systemctl enable --now subboost-web-update.path
   say "Web updates enabled in the administrator settings."
 }
 
