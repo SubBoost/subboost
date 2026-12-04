@@ -94,7 +94,9 @@ export function LocalUpdateCard() {
           </p>
         )}
         <p role="status">{status ? statusText[status] : "正在检查更新…"}</p>
-        {status === "disabled" && release?.hasUpdate && <p>可在宿主机运行 <code>subboost update</code>。</p>}
+        {status === "disabled" && (
+          <p>在使用 systemd 的宿主机上运行 <code>sudo subboost enable-web-update</code> 来启用网页更新，也可以运行 <code>subboost update</code> 直接更新。</p>
+        )}
         {release?.hasUpdate && status && status !== "disabled" && (
           <Button disabled={busy || submitting} onClick={() => void startUpdate()}>网页更新</Button>
         )}

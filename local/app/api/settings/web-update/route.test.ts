@@ -16,7 +16,7 @@ vi.mock("node:fs/promises", () => ({
 
 import { GET, POST } from "./route";
 
-const origin = "https://local.test";
+const origin = "https://local.subboost.test";
 const missing = Object.assign(new Error("No such file"), { code: "ENOENT" });
 
 function postRequest(requestOrigin = origin, body?: string) {
@@ -42,7 +42,7 @@ describe("local web updates", () => {
     mocks.admin.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
     expect((await GET()).status).toBe(401);
     expect((await POST(postRequest())).status).toBe(401);
-    expect((await POST(postRequest("https://other.test"))).status).toBe(403);
+    expect((await POST(postRequest("http://local.subboost.test"))).status).toBe(403);
     expect(mocks.writeFile).not.toHaveBeenCalled();
   });
 

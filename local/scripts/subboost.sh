@@ -9,6 +9,8 @@ SUBBOOST_HOME="${SUBBOOST_HOME:-$DEFAULT_HOME}"
 ENV_FILE="$SUBBOOST_HOME/.env"
 COMPOSE_FILE="$SUBBOOST_HOME/docker-compose.yml"
 WEB_UPDATE_COMPOSE="$SUBBOOST_HOME/docker-compose.web-update.yml"
+WEB_UPDATE_OWNER="$SUBBOOST_HOME/.web-update-owner"
+WEB_UPDATE_LOCK="/run/subboost-web-update/lock"
 BACKUP_DIR="$SUBBOOST_HOME/backups"
 TMP_DIR=""
 
@@ -24,18 +26,23 @@ sudo_do() {
 prepare_private_directory() {
   local directory="$1"
   sudo_do mkdir -p "$directory"
-  sudo_do chmod 700 "$directory"
-  if ! is_root; then sudo_do chown "$(id -u):$(id -g)" "$directory"; fi
-}
-
-install_secret_file() {
-  local source="$1"
-  local destination="$2"
-  sudo_do install -m 600 "$source" "$destination"
-  if ! is_root; then
-    sudo_do chown "$(id -u):$(id -g)" "$destination"
+  if [ -f "$WEB_UPDATE_OWNER" ]; then
+    # Managed directories already have their private mode and installer ACL.
+    [ -d "$directory" ] || return 1
+  else
+    sudo_do chmod 700 "$directory"
+    if ! is_root; then sudo_do chown "$(id -u):$(id -g)" "$directory"; fi
   fi
 }
+
+grant_install_owner_read() {
+  local uid
+  [ -f "$WEB_UPDATE_OWNER" ] || return 0
+  read -r uid < "$WEB_UPDATE_OWNER" || return 1
+  [[ "$uid" =~ ^[0-9]+$ ]] || return 1
+  [ "$uid" = 0 ] || sudo_do setfacl -m "u:$uid:r--" -- "$1"
+}
+install_secret_file() { atomic_install_file "$1" "$2" 600; }
 
 docker_runner() {
   if docker info >/dev/null 2>&1; then
@@ -181,13 +188,6 @@ write_env_value() {
   install_secret_file "$tmp" "$ENV_FILE"
 }
 
-write_runtime_env_value() {
-  local key="$1"
-  local value="$2"
-  write_env_value "$key" "$value"
-  export "$key=$value"
-}
-
 is_official_fixed_release_url() {
   case "$1" in
     https://github.com/SubBoost/subboost/releases/download/v[0-9]*.[0-9]*.[0-9]*/release.json) return 0 ;;
@@ -228,24 +228,15 @@ stage_install_file() {
   local mode="$3"
   local staged="${destination}.candidate.$$"
   sudo_do install -m "$mode" "$source" "$staged" || return 1
-  if [ "$mode" = "600" ] && ! is_root; then
-    sudo_do chown "$(id -u):$(id -g)" "$staged" || return 1
+  if [ "$mode" = "600" ]; then
+    if [ -f "$WEB_UPDATE_OWNER" ]; then grant_install_owner_read "$staged"
+    elif ! is_root; then sudo_do chown "$(id -u):$(id -g)" "$staged"; fi
   fi
 }
 
 activate_staged_file() {
   local destination="$1"
   sudo_do mv -f "${destination}.candidate.$$" "$destination"
-}
-
-install_file_from_url() {
-  prepare_temp_directory
-  local url="$1"
-  local destination="$2"
-  local mode="$3"
-  local tmp="$TMP_DIR/download"
-  download_to_temp "$url" "$tmp"
-  sudo_do install -m "$mode" "$tmp" "$destination"
 }
 
 create_verified_dump() {
@@ -278,6 +269,7 @@ create_verified_dump() {
     say "Backup verification failed: read=${verify_status[0]} verify=${verify_status[1]}"
     return 1
   fi
+  if ! grant_install_owner_read "$partial"; then sudo_do rm -f -- "$partial"; return 1; fi
   sudo_do mv "$partial" "$output"
 }
 
@@ -419,6 +411,15 @@ status_cmd() {
 }
 
 update_cmd() {
+  if [ -f "$WEB_UPDATE_COMPOSE" ] && ! [[ /dev/fd/9 -ef "$WEB_UPDATE_LOCK" ]]; then
+    (flock -n 9 || die "A SubBoost update is already running."; update_locked) 9<"$WEB_UPDATE_LOCK"
+  else
+    update_locked
+  fi
+}
+
+update_locked() {
+  local web_update="${SUBBOOST_WEB_UPDATE:-0}"
   load_env
   prepare_temp_directory
   local release_url="${SUBBOOST_RELEASE_URL:-}"
@@ -452,7 +453,7 @@ update_cmd() {
       say "Handing this update to the release manager..."; SUBBOOST_MANAGER_HANDOFF=1 bash "$candidate_manager" update; return; fi
   else
     [ "${SUBBOOST_MANAGER_HANDOFF:-0}" != "1" ] || die "Release manifest unavailable; manager handoff aborted."
-    [ "${SUBBOOST_WEB_UPDATE:-0}" != "1" ] || die "Release manifest unavailable; web update aborted."
+    [ "$web_update" != "1" ] || die "Release manifest unavailable; web update aborted."
     say "Release manifest unavailable; updating current image and compose only."
     cp "$COMPOSE_FILE" "$candidate_compose"
     if [ -f "${SUBBOOST_BIN:-/usr/local/bin/subboost}" ]; then
@@ -462,12 +463,7 @@ update_cmd() {
   fi
   [ -n "$manager_url" ] && manager_present=1
   [ -n "$image" ] || die "SUBBOOST_IMAGE is missing."
-  if [ -f "$WEB_UPDATE_COMPOSE" ]; then
-    local update_lock
-    exec {update_lock}>"$SUBBOOST_HOME/.update.lock"
-    flock -n "$update_lock" || die "A SubBoost update is already running."
-  fi
-  if [ "${SUBBOOST_WEB_UPDATE:-0}" = "1" ]; then
+  if [ "$web_update" = "1" ]; then
     app_id="$(service_container_id app)"
     [ -n "$app_id" ] || die "Cannot identify the current app container."
     if [ "$(docker_cmd inspect -f '{{.Config.Image}}' "$app_id")" = "$image" ]; then
@@ -606,41 +602,6 @@ logs_cmd() {
   compose logs -f --tail="${SUBBOOST_LOG_TAIL:-200}" "$@"
 }
 
-backup_cmd() {
-  load_env
-  prepare_private_directory "$BACKUP_DIR"
-  local stamp db_out env_out
-  local -a sql_backups env_backups
-  local i backup_retention_count
-  backup_retention_count="${SUBBOOST_BACKUP_RETENTION_COUNT:-$DEFAULT_BACKUP_RETENTION_COUNT}"
-  if ! [[ "$backup_retention_count" =~ ^[0-9]+$ ]] || (( backup_retention_count < 1 )); then
-    die "SUBBOOST_BACKUP_RETENTION_COUNT must be a positive integer"
-  fi
-  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  db_out="$BACKUP_DIR/subboost-$stamp.dump"
-  env_out="$BACKUP_DIR/subboost-$stamp.env"
-  create_verified_dump "$db_out"
-  sudo_do install -m 600 "$ENV_FILE" "$env_out"
-
-  shopt -s nullglob
-  sql_backups=("$BACKUP_DIR"/subboost-*.dump)
-  env_backups=("$BACKUP_DIR"/subboost-*.env)
-  shopt -u nullglob
-
-  if ((${#sql_backups[@]} > 0)); then sudo_do chmod 600 "${sql_backups[@]}"; fi
-  if ((${#env_backups[@]} > 0)); then sudo_do chmod 600 "${env_backups[@]}"; fi
-
-  for ((i = 0; i < ${#sql_backups[@]} - backup_retention_count; i++)); do
-    sudo_do rm -f -- "${sql_backups[$i]}"
-  done
-  for ((i = 0; i < ${#env_backups[@]} - backup_retention_count; i++)); do
-    sudo_do rm -f -- "${env_backups[$i]}"
-  done
-  say "Backup written:"
-  say "  $db_out"
-  say "  $env_out"
-}
-
 restart_cmd() {
   compose up -d --remove-orphans
   compose up -d --no-deps --force-recreate app
@@ -666,63 +627,6 @@ doctor_cmd() {
   fi
   status_cmd
   say "Doctor: OK"
-}
-
-enable_web_update_cmd() {
-  is_root || die "Run sudo subboost enable-web-update."
-  [ "$SUBBOOST_HOME" = "$DEFAULT_HOME" ] && [ -x /usr/local/bin/subboost ] ||
-    die "Web updates require the default installed SubBoost manager and path."
-  command -v systemctl >/dev/null && command -v systemd-tmpfiles >/dev/null &&
-    command -v flock >/dev/null || die "Web updates require systemd and flock."
-  load_env
-  compose config >/dev/null
-
-  cat > /etc/tmpfiles.d/subboost-web-update.conf <<'EOF'
-d /run/subboost-web-update 0755 root root -
-d /run/subboost-web-update/state 0755 root root -
-f /run/subboost-web-update/state/status 0644 root root - idle
-d /run/subboost-web-update/request 0700 1000 1000 -
-EOF
-  systemd-tmpfiles --create /etc/tmpfiles.d/subboost-web-update.conf
-
-  cat > /etc/systemd/system/subboost-web-update.path <<'EOF'
-[Unit]
-Description=Watch for a SubBoost web update request
-After=systemd-tmpfiles-setup.service
-
-[Path]
-PathExists=/run/subboost-web-update/request/pending
-
-[Install]
-WantedBy=multi-user.target
-EOF
-  cat > /etc/systemd/system/subboost-web-update.service <<'EOF'
-[Unit]
-Description=Update SubBoost using the installed manager
-After=docker.service network-online.target
-Wants=network-online.target
-
-[Service]
-Type=oneshot
-UMask=0022
-Environment=SUBBOOST_WEB_UPDATE=1
-ExecCondition=/usr/bin/test -f /run/subboost-web-update/request/pending
-ExecStartPre=/bin/sh -ec 'echo running > /run/subboost-web-update/state/status.new; mv /run/subboost-web-update/state/status.new /run/subboost-web-update/state/status'
-ExecStart=/usr/local/bin/subboost update
-ExecStopPost=/bin/sh -ec 'rm -f /run/subboost-web-update/request/pending; if [ "$$SERVICE_RESULT" = success ]; then echo succeeded; else echo failed; fi > /run/subboost-web-update/state/status.new; mv /run/subboost-web-update/state/status.new /run/subboost-web-update/state/status'
-EOF
-  cat > "$WEB_UPDATE_COMPOSE" <<'EOF'
-services:
-  app:
-    volumes:
-      - /run/subboost-web-update/request:/run/subboost-web-update/request
-      - /run/subboost-web-update/state:/run/subboost-web-update/state:ro
-EOF
-  chmod 644 /etc/tmpfiles.d/subboost-web-update.conf /etc/systemd/system/subboost-web-update.{path,service} "$WEB_UPDATE_COMPOSE"
-  systemctl daemon-reload
-  systemctl enable --now subboost-web-update.path
-  compose up -d --no-deps app
-  say "Web updates enabled in the administrator settings."
 }
 
 menu_cmd() {
@@ -762,10 +666,22 @@ main() {
     backup) backup_cmd ;;
     restart) restart_cmd ;;
     doctor) doctor_cmd ;;
-    enable-web-update) enable_web_update_cmd ;;
+    enable-web-update|check-web-update-host) web_update_host "$command" ;;
     *) die "Unknown command: $command" ;;
   esac
 }
+
+# BEGIN MAINTENANCE MODULE
+load_maintenance_module() {
+  local module
+  module="$(dirname -- "${BASH_SOURCE[0]}")/subboost-maintenance.sh"
+  [ -f "$module" ] || die "This command requires the released SubBoost manager."
+  # shellcheck source=local/scripts/subboost-maintenance.sh
+  source "$module"
+}
+backup_cmd() { load_maintenance_module; backup_cmd "$@"; }
+web_update_host() { load_maintenance_module; web_update_host "$@"; }
+# END MAINTENANCE MODULE
 
 if [ "${SUBBOOST_SCRIPT_SOURCE_ONLY:-0}" != "1" ]; then
   trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM

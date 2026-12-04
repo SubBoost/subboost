@@ -42,6 +42,7 @@ ENV
     export SUBBOOST_DOCTOR_HEALTH_ATTEMPTS=1
     export SUBBOOST_DOCTOR_HEALTH_INTERVAL_SECONDS=0
     source local/scripts/subboost.sh
+    ${webUpdate ? 'WEB_UPDATE_LOCK="$home/lock"; : > "$WEB_UPDATE_LOCK"; flock() { [ "$*" = "-n 9" ]; }' : ""}
     sudo_do() { "$@"; }
     read_env_file() { cat "$ENV_FILE"; }
     log="$home/docker.log"
