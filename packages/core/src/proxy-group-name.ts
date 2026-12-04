@@ -19,7 +19,7 @@ export function splitLeadingEmoji(raw: string): EmojiSplitResult {
   if (!rest) return { emoji: "", label: name, hasEmojiPrefix: false };
 
   // 若首段包含字母/数字/中文，大概率不是“emoji 前缀”
-  if (/[A-Za-z0-9\u4e00-\u9fff]/.test(first)) {
+  if (/[A-Za-z0-9\u4e00-\u9fff]/.test(first) && !/^[0-9]\uFE0F?\u20E3$/u.test(first)) {
     return { emoji: "", label: name, hasEmojiPrefix: false };
   }
 
