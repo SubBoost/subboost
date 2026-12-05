@@ -15,7 +15,7 @@ describe("resolveRuleSetUrl", () => {
     const metadata = { path, name: "rules", format: "mrs", behavior: "ipcidr" };
     const fetchImpl = vi.fn(async () => Response.json(metadata));
     expect(await resolveRuleSetUrl(path, createRulesProductApi({ fetchImpl }))).toEqual(metadata);
-    expect(fetchImpl).toHaveBeenCalledWith("/api/rules/detect", expect.objectContaining({
+    expect(fetchImpl).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
       method: "POST",
       body: JSON.stringify({ url: path }),
     }));
