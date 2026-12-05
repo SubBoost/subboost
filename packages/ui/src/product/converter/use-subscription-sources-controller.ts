@@ -185,26 +185,6 @@ export function useSubscriptionSourcesController({ mode }: Options) {
     [ensureSourceQuota, interactions, mode, setSources, sources]
   );
 
-  /** Write form-applied content and close the editor, importing at most once. */
-  const applyExpandedSourceContent = React.useCallback(
-    (content: string) => {
-      if (!expandedSource || expandedSource.content === content) {
-        closeExpandedSourceEditor();
-        return;
-      }
-      const sourceId = expandedSource.id;
-      setSources(sources.map((source) => (source.id === sourceId ? markSourceAsPendingImport({ ...source, content }) : source)));
-      setExpandedSourceId(null);
-      if (!expandedSource.parsing) void parseSingleSource(sourceId);
-    },
-    [closeExpandedSourceEditor, expandedSource, parseSingleSource, setSources, sources]
-  );
-
-  const expandedSourceTailscaleStateDirs = React.useMemo(
-    () => collectTailscaleStateDirs(nodes, expandedSource?.id),
-    [expandedSource?.id, nodes]
-  );
-
   const removeSource = React.useCallback(
     (id: string) => {
       if (sources.length <= 1) return;
@@ -322,9 +302,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
 
   return {
     addSource,
-    applyExpandedSourceContent,
     closeExpandedSourceEditor,
-    expandedSourceTailscaleStateDirs,
     error,
     expandedSource,
     expandedSourcePreviewName,

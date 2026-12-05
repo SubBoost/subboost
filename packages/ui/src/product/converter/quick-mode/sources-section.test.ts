@@ -79,7 +79,8 @@ vi.mock("@radix-ui/react-popover", () => ({
   Content: (props: any) => props.children,
   Arrow: () => null,
 }));
-vi.mock("lucide-react", () => ({
+vi.mock("lucide-react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("lucide-react")>(),
   AlertCircle: () => null,
   Check: () => null,
   ChevronDown: () => null,
@@ -198,7 +199,7 @@ vi.mock("./constants", () => ({
       placeholder: "https://example.com/sub",
       icon: () => null,
     },
-    text: {
+    yaml: {
       label: "Text",
       description: "Text source",
       placeholder: "ss://node",
@@ -225,7 +226,7 @@ const urlSource = {
 
 const textSource = {
   id: "s2",
-  type: "text",
+  type: "yaml",
   content: "ss://node",
   error: "parse failed",
   parsed: false,
@@ -390,7 +391,7 @@ describe("quick mode SourcesSection", () => {
 
     expect(mocks.store.parseSingleSource).toHaveBeenCalledWith("s2");
     expect(mocks.interactions.sourceImported).toHaveBeenCalledWith(
-      expect.objectContaining({ sourceType: "text", result: "runtimeError", nodeCount: 0 })
+      expect.objectContaining({ sourceType: "yaml", result: "runtimeError", nodeCount: 0 })
     );
 
     mocks.interactions.sourceImported.mockClear();
@@ -432,11 +433,11 @@ describe("quick mode SourcesSection", () => {
     expect(mocks.store.setSources).toHaveBeenCalledWith([textSource]);
 
     renderSection();
-    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "url").onChange("text");
+    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "url").onChange("yaml");
     expect(mocks.markSourceAsPendingImport).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "s1",
-        type: "text",
+        type: "yaml",
         content: "",
         useProxyProviders: undefined,
         userinfoUrl: undefined,
@@ -456,7 +457,7 @@ describe("quick mode SourcesSection", () => {
     });
 
     renderSection();
-    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "url").onChange("text");
+    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "url").onChange("yaml");
     expect(mocks.toast).toHaveBeenCalledWith({
       title: "每种导入方式最多 1 个",
       variant: "warning",
@@ -505,7 +506,7 @@ describe("quick mode SourcesSection", () => {
     mocks.store.setSources.mockClear();
     mocks.store.sources = [textSource];
     renderSection();
-    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "text").onChange("url");
+    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "yaml").onChange("url");
 
     expect(mocks.markSourceAsPendingImport).toHaveBeenCalledWith(
       expect.objectContaining({

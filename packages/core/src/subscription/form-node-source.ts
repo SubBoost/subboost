@@ -6,6 +6,7 @@ type Field = {
   key: string;
   label: string;
   required?: boolean;
+  requiredUnless?: { key: string; message: string };
   kind?: "port" | "secret" | "multiline" | "boolean" | "list" | "version";
 };
 
@@ -52,8 +53,8 @@ export const formNodeProtocols = {
     fields: [
       ...endpoint,
       { ...username, required: true },
-      password,
-      { key: "private-key", label: "私钥内容或路径", kind: "multiline" },
+      { ...password, requiredUnless: { key: "private-key", message: "请填写密码或私钥" } },
+      { key: "private-key", label: "私钥内容", kind: "multiline" },
       { key: "private-key-passphrase", label: "私钥密码", kind: "secret" },
     ],
   },
@@ -107,9 +108,10 @@ export function applyFormNodeValues(
 ): { node: FormNode } | { errors: FormNodeValues } {
   const next = { ...node };
   const errors: FormNodeValues = {};
-  for (const { key, required, kind } of formNodeFields(node.type)) {
+  for (const { key, required, requiredUnless, kind } of formNodeFields(node.type)) {
     const value = (values[key] ?? "").trim();
     if (required && !value) errors[key] = "请填写此项";
+    if (requiredUnless && !value && !values[requiredUnless.key]?.trim()) errors[key] = requiredUnless.message;
     if (kind === "port" && value && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535)) {
       errors[key] = "请输入 1–65535 之间的端口";
     }

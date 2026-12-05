@@ -58,7 +58,8 @@ vi.mock("react", async (importOriginal) => {
   };
 });
 
-vi.mock("lucide-react", () => ({
+vi.mock("lucide-react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("lucide-react")>(),
   ChevronDown: () => null,
   ChevronRight: () => null,
   Pencil: () => null,

@@ -24,6 +24,7 @@ describe("form node source", () => {
         server: "请填写此项",
         port: "请输入 1–65535 之间的端口",
         username: "请填写此项",
+        password: "请填写密码或私钥",
       },
     });
   });

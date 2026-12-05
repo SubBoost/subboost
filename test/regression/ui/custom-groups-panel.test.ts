@@ -75,7 +75,8 @@ vi.mock(
   "../../../node_modules/react/jsx-runtime.js",
   async (importOriginal) => mockJsxRuntime(await importOriginal<typeof import("react/jsx-runtime")>())
 );
-vi.mock("lucide-react", () => ({
+vi.mock("lucide-react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("lucide-react")>(),
   Check: () => null,
   ChevronDown: () => null,
   ChevronRight: () => null,

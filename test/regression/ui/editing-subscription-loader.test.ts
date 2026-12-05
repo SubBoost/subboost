@@ -262,6 +262,7 @@ describe("useEditingSubscriptionLoader branch coverage", () => {
                   type: "yaml",
                   content: "proxies: []",
                   lastParsedContent: " proxies: [] ",
+                  formNodeSource: true,
                   subscriptionUserInfo: { upload: -1 },
                 },
                 { type: "nodes", content: "ss://node", lastParsedContent: " ss://node " },
@@ -291,7 +292,7 @@ describe("useEditingSubscriptionLoader branch coverage", () => {
 
     expect(options.setStoreSources).toHaveBeenCalledWith([
       expect.objectContaining({ id: "1", type: "url", content: "https://url.example/sub" }),
-      expect.objectContaining({ id: "2", type: "yaml", content: "proxies: []", lastParsedContent: "proxies: []" }),
+      expect.objectContaining({ id: "2", type: "yaml", content: "proxies: []", lastParsedContent: "proxies: []", formNodeSource: true }),
       expect.objectContaining({ id: "3", type: "nodes", content: "ss://node", lastParsedContent: "ss://node" }),
     ]);
     expect(mocks.bag.storeState).toMatchObject({

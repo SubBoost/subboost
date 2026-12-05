@@ -85,7 +85,8 @@ vi.mock("@radix-ui/react-popover", () => ({
   Content: (props: any) => props.children,
   Arrow: () => null,
 }));
-vi.mock("lucide-react", () => ({
+vi.mock("lucide-react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("lucide-react")>(),
   AlertCircle: () => null,
   Check: () => null,
   ChevronDown: () => null,
