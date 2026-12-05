@@ -21,7 +21,7 @@ import { getSubscriptionUserInfoDisplay } from "@subboost/ui/product/subscriptio
 import type { SourceType, SubscriptionSource } from "@subboost/ui/store/config-store";
 import { sourceTypeInfo } from "./source-type-info";
 
-const sourceTypes = Object.keys(sourceTypeInfo) as SourceType[];
+const sourceTypes = ["url", "yaml"] as const;
 
 export function SourceTypeChoices({
   value,
@@ -32,6 +32,7 @@ export function SourceTypeChoices({
   onChange: (type: SourceType) => void;
   compact?: boolean;
 }) {
+  const selectedType = value === "nodes" ? "yaml" : value;
   return (
     <ChoiceGroup label="导入源类型" className={compact ? "gap-0.5" : "gap-1"}>
       {sourceTypes.map((type) => {
@@ -40,9 +41,9 @@ export function SourceTypeChoices({
         return (
           <ChoiceChip
             key={type}
-            selected={value === type}
-            onClick={() => onChange(type)}
-            title={type === "yaml" ? "YAML 配置（支持 Tailscale）" : info.label}
+            selected={selectedType === type}
+            onClick={() => selectedType !== type && onChange(type)}
+            title={info.label}
             label={
               <>
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -51,7 +52,7 @@ export function SourceTypeChoices({
             }
             className={cn(
               "min-h-0 rounded border-0 p-1",
-              value === type
+              selectedType === type
                 ? "bg-indigo-500/20 text-indigo-400"
                 : "bg-transparent text-fg-30 hover:bg-ink/5 hover:text-fg-50"
             )}

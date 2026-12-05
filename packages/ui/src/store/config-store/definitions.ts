@@ -368,7 +368,6 @@ export const initialState: ConfigState = {
   sources: [
     { id: "1", type: "url", content: "" },
     { id: "2", type: "yaml", content: "" },
-    { id: "3", type: "nodes", content: "" },
   ],
   // 默认选择“精简版”模板
   template: "minimal",

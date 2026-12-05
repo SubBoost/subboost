@@ -1,4 +1,4 @@
-import { FileCode, Link2, Server } from "lucide-react";
+import { FileCode, Link2 } from "lucide-react";
 import type { SourceType } from "@subboost/ui/store/config-store";
 
 export type SourceTypeInfo = {
@@ -8,6 +8,13 @@ export type SourceTypeInfo = {
   description: string;
 };
 
+const pasteNodeInfo: SourceTypeInfo = {
+  label: "粘贴节点",
+  icon: FileCode,
+  placeholder: "粘贴 Clash YAML 或节点分享链接",
+  description: "粘贴 Clash YAML 或节点分享链接。",
+};
+
 export const sourceTypeInfo: Record<SourceType, SourceTypeInfo> = {
   url: {
     label: "订阅链接",
@@ -15,17 +22,6 @@ export const sourceTypeInfo: Record<SourceType, SourceTypeInfo> = {
     placeholder: "https://example.com/sub?token=xxx",
     description: "输入订阅链接，系统将自动获取节点",
   },
-  yaml: {
-    label: "YAML 配置",
-    icon: FileCode,
-    placeholder: "proxies:\n  - name: 节点名称\n    type: vmess # 也支持 tailscale 等协议（右上角「高级编辑」支持表单配置 Tailscale）\n    ...",
-    description: "粘贴 Clash YAML 配置，支持通过「高级编辑」表单配置 Tailscale 节点",
-  },
-  nodes: {
-    label: "节点链接",
-    icon: Server,
-    placeholder:
-      "ss://...\nssr://...\nvmess://...\nvless://...\ntrojan://...\nanytls://...\nhysteria2://... / hy2://...\ntuic://...\n(socks5://... / socks4://...)",
-    description: "每行一个节点链接，支持 ss/ssr/vmess/vless/trojan/anytls/hy2/tuic",
-  },
+  yaml: pasteNodeInfo,
+  nodes: pasteNodeInfo,
 };
