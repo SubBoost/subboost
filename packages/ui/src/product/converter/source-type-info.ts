@@ -12,7 +12,7 @@ const pasteNodeInfo: SourceTypeInfo = {
   label: "粘贴节点",
   icon: FileCode,
   placeholder: "粘贴 Clash YAML 或节点分享链接",
-  description: "粘贴 Clash YAML 或节点分享链接。",
+  description: "粘贴 Clash YAML 或节点分享链接",
 };
 
 export const sourceTypeInfo: Record<SourceType, SourceTypeInfo> = {
@@ -29,7 +29,7 @@ export const sourceTypeInfo: Record<SourceType, SourceTypeInfo> = {
 export const formNodeSourceInfo = {
   label: "表单节点",
   icon: ListPlus,
-  description: "通过表单添加 Tailscale 等节点。",
+  description: "用表单添加 Tailscale、WireGuard、SSH 等节点",
 };
 
 export function getSourceTypeLabel(source: Pick<SubscriptionSource, "type" | "formNodeSource">): string {

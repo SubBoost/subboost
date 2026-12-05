@@ -64,6 +64,11 @@ function sourceMetaNeedsReimport(patch: Partial<SubscriptionSource>): boolean {
 }
 
 /** state-dir values of known Tailscale nodes, excluding those owned by one source. */
+function sourceKind(source: SubscriptionSource): AddSourceType {
+  if (source.type === "url") return "url";
+  return source.formNodeSource ? "form" : "yaml";
+}
+
 function collectTailscaleStateDirs(nodes: ParsedNode[], excludeSourceId?: string): unknown[] {
   return nodes
     .filter((node) => node.type === "tailscale" && !(excludeSourceId && getNodeSourceIds(node).includes(excludeSourceId)))
@@ -147,12 +152,14 @@ export function useSubscriptionSourcesController({ mode }: Options) {
     setExpandedSourceId(null);
   }, [expandedSource, expandedSourceSnapshot, parseSingleSource]);
 
+  // Pasted sources cover the two stored text types, so they keep the combined allowance.
   const ensureSourceQuota = React.useCallback(
-    (type: SourceType): boolean => {
-      const used = sources.filter((source) => source.type === type).length;
-      if (used < maxSourcesPerType) return true;
+    (kind: AddSourceType): boolean => {
+      const limit = kind === "yaml" ? maxSourcesPerType * 2 : maxSourcesPerType;
+      const used = sources.filter((source) => sourceKind(source) === kind).length;
+      if (used < limit) return true;
       toast({
-        title: user ? `每种导入方式最多 ${maxSourcesPerType} 个` : "未登录用户每种导入方式最多 2 个（登录后可提升）",
+        title: user ? `这种导入方式最多 ${limit} 个` : `未登录用户这种导入方式最多 ${limit} 个（登录后可提升）`,
         variant: "warning",
       });
       return false;
@@ -163,7 +170,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
   const addSource = React.useCallback(
     (choice: AddSourceType = "url") => {
       const type = choice === "form" ? "yaml" : choice;
-      if (!ensureSourceQuota(type)) {
+      if (!ensureSourceQuota(choice)) {
         setShowAddMenu(false);
         return;
       }
@@ -243,15 +250,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
     (id: string, type: SourceType) => {
       const current = sources.find((source) => source.id === id);
       if (!current || current.type === type) return;
-
-      const used = sources.filter((source) => source.type === type).length;
-      if (used >= maxSourcesPerType) {
-        toast({
-          title: user ? `每种导入方式最多 ${maxSourcesPerType} 个` : "未登录用户每种导入方式最多 2 个（登录后可提升）",
-          variant: "warning",
-        });
-        return;
-      }
+      if (!ensureSourceQuota(type === "url" ? "url" : "yaml")) return;
 
       setSources(
         sources.map((source) => {
@@ -271,7 +270,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
         })
       );
     },
-    [maxSourcesPerType, setSources, sources, user]
+    [ensureSourceQuota, setSources, sources]
   );
 
   const handleImportSource = React.useCallback(

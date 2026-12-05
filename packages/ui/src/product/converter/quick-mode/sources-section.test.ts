@@ -461,14 +461,14 @@ describe("quick mode SourcesSection", () => {
     renderSection({ 0: true });
     mocks.captures.addSourceMenus[0].onAdd("url");
     expect(mocks.toast).toHaveBeenCalledWith({
-      title: "每种导入方式最多 1 个",
+      title: "这种导入方式最多 1 个",
       variant: "warning",
     });
 
     renderSection();
     mocks.captures.sourceTypeChoices.find((props: any) => props.value === "url").onChange("yaml");
     expect(mocks.toast).toHaveBeenCalledWith({
-      title: "每种导入方式最多 1 个",
+      title: "这种导入方式最多 1 个",
       variant: "warning",
     });
 
@@ -481,7 +481,7 @@ describe("quick mode SourcesSection", () => {
     renderSection({ 0: true });
     mocks.captures.addSourceMenus[0].onAdd("url");
     expect(mocks.toast).toHaveBeenCalledWith({
-      title: "未登录用户每种导入方式最多 2 个（登录后可提升）",
+      title: "未登录用户这种导入方式最多 2 个（登录后可提升）",
       variant: "warning",
     });
   });

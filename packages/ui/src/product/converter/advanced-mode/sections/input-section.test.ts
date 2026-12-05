@@ -452,7 +452,7 @@ describe("advanced mode InputSection", () => {
       mocks.userStore = { user: { isAdmin: false, quota: { maxImportSourcesPerType: 1 } } };
       renderSection({ 0: true });
       mocks.captures.addSourceMenus[0].onAdd("url");
-      expect(mocks.toast).toHaveBeenCalledWith({ title: "每种导入方式最多 1 个", variant: "warning" });
+      expect(mocks.toast).toHaveBeenCalledWith({ title: "这种导入方式最多 1 个", variant: "warning" });
 
       mocks.toast.mockClear();
       mocks.userStore = { user: null };
@@ -463,7 +463,7 @@ describe("advanced mode InputSection", () => {
       renderSection({ 0: true });
       mocks.captures.addSourceMenus[0].onAdd("url");
       expect(mocks.toast).toHaveBeenCalledWith({
-        title: "未登录用户每种导入方式最多 2 个（登录后可提升）",
+        title: "未登录用户这种导入方式最多 2 个（登录后可提升）",
         variant: "warning",
       });
 
@@ -472,7 +472,7 @@ describe("advanced mode InputSection", () => {
       mocks.store.sources = Array.from({ length: 5 }, (_, index) => ({ ...urlSource, id: `url-${index}` }));
       renderSection({ 0: true });
       mocks.captures.addSourceMenus[0].onAdd("url");
-      expect(mocks.toast).toHaveBeenCalledWith({ title: "每种导入方式最多 5 个", variant: "warning" });
+      expect(mocks.toast).toHaveBeenCalledWith({ title: "这种导入方式最多 5 个", variant: "warning" });
     } finally {
       now.mockRestore();
     }
@@ -543,9 +543,9 @@ describe("advanced mode InputSection", () => {
     mocks.userStore = { user: { isAdmin: false, quota: { maxImportSourcesPerType: 1 } } };
     renderSection();
 
-    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "url").onChange("nodes");
+    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "nodes").onChange("url");
 
-    expect(mocks.toast).toHaveBeenCalledWith({ title: "每种导入方式最多 1 个", variant: "warning" });
+    expect(mocks.toast).toHaveBeenCalledWith({ title: "这种导入方式最多 1 个", variant: "warning" });
     expect(mocks.store.setSources).not.toHaveBeenCalled();
   });
 
