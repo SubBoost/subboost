@@ -44,6 +44,7 @@ type Props = {
   onResetLink?: () => void;
   onDuplicate: () => void;
   resettingLink?: boolean;
+  duplicating?: boolean;
   userIsAdmin: boolean;
   autoUpdatePolicy?: AutoUpdateIntervalPolicy;
 };
@@ -65,11 +66,12 @@ export function SubscriptionSettingsDialog({
   onResetLink,
   onDuplicate,
   resettingLink = false,
+  duplicating = false,
   userIsAdmin,
   autoUpdatePolicy,
 }: Props) {
   const policy = autoUpdatePolicy ?? resolveAutoUpdateIntervalPolicy(userIsAdmin);
-  const busy = savingSettings || resettingLink;
+  const busy = savingSettings || resettingLink || duplicating;
   const quotaWarning = subscription ? buildNodeQuotaWarning(subscription.autoUpdateState) : null;
   const quotaDisabled = subscription ? isNodeQuotaAutoUpdateDisabled(subscription.autoUpdateState) : false;
   return (
