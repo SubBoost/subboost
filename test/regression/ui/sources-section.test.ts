@@ -490,6 +490,8 @@ describe("public SourcesSection branch coverage", () => {
         { id: "url-1", type: "url", content: "https://example.com/sub.yaml", parsed: false },
         { id: "yaml-1", type: "yaml", content: "proxies: []", parsed: false },
         { id: "yaml-2", type: "yaml", content: "proxies: []", parsed: false },
+        { id: "nodes-1", type: "nodes", content: "ss://example", parsed: false },
+        { id: "nodes-2", type: "nodes", content: "ss://example", parsed: false },
       ],
       nodes: [],
       parseErrors: [],
@@ -499,7 +501,7 @@ describe("public SourcesSection branch coverage", () => {
     mocks.sourceTypeChoices[0].onChange("yaml");
 
     expect(mocks.toast).toHaveBeenCalledWith({
-      title: "未登录用户每种导入方式最多 2 个（登录后可提升）",
+      title: "未登录用户这种导入方式最多 4 个（登录后可提升）",
       variant: "warning",
     });
     expect(mocks.setSources).not.toHaveBeenCalled();

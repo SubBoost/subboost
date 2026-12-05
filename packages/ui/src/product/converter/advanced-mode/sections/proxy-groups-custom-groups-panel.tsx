@@ -78,7 +78,7 @@ export function ProxyGroupsCustomGroupsPanel({
   }));
   const [newCustomGroupDescription, setNewCustomGroupDescription] = React.useState("");
   const [editingCustomGroupId, setEditingCustomGroupId] = React.useState<string | null>(null);
-  const [editingCustomGroupName, setEditingCustomGroupName] = React.useState("");
+  const [editingCustomGroupName, setEditingCustomGroupName] = React.useState<ProxyGroupNameDraft | null>(null);
   const [editingCustomGroupDescription, setEditingCustomGroupDescription] = React.useState("");
   // 注意：新增 useState 追加在末尾，保持既有测试的 setter 索引稳定
   const [settingsGroupId, setSettingsGroupId] = React.useState<string | null>(null);
@@ -292,7 +292,8 @@ export function ProxyGroupsCustomGroupsPanel({
             };
 
             const commitCustomRename = () => {
-              const draft = parseProxyGroupNameDraft(editingCustomGroupName, group.emoji || "🧩");
+              const draft = editingCustomGroupName;
+              if (!draft) return;
               const nextFull = buildProxyGroupName(draft);
               if (!nextFull) return;
               const emoji = draft.emoji.trim();
@@ -312,7 +313,7 @@ export function ProxyGroupsCustomGroupsPanel({
                 description: editingCustomGroupDescription,
               });
               setEditingCustomGroupId(null);
-              setEditingCustomGroupName("");
+              setEditingCustomGroupName(null);
               setEditingCustomGroupDescription("");
             };
 
@@ -432,12 +433,12 @@ export function ProxyGroupsCustomGroupsPanel({
                 onChangeEditingDescription={setEditingCustomGroupDescription}
                 onStartEditing={() => {
                   setEditingCustomGroupId(group.id);
-                  setEditingCustomGroupName(group.name);
+                  setEditingCustomGroupName(parseProxyGroupNameDraft(group.name, cardModule.emoji));
                   setEditingCustomGroupDescription(group.description ?? "");
                 }}
                 onCancelEditing={() => {
                   setEditingCustomGroupId(null);
-                  setEditingCustomGroupName("");
+                  setEditingCustomGroupName(null);
                   setEditingCustomGroupDescription("");
                 }}
                 onCommitEditing={commitCustomRename}

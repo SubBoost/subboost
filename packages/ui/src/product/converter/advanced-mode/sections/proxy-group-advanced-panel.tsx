@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Plus, X } from "lucide-react";
+import { getSourceTypeLabel } from "@subboost/ui/product/converter/source-type-info";
 import { Badge } from "@subboost/ui/components/ui/badge";
 import { Button } from "@subboost/ui/components/ui/button";
 import { ChoiceChip, ChoiceGroup } from "@subboost/ui/components/ui/choice-group";
@@ -324,7 +325,7 @@ export function ProxyGroupAdvancedPanel({
       .filter((source) => sourceIdsInNodes.has(source.id))
       .map((source, index) => ({
         id: source.id,
-        label: source.tag?.trim() || source.lastParsedTag?.trim() || `#${index + 1} ${source.type === "url" ? "订阅链接" : source.type === "yaml" ? "YAML 配置" : "节点链接"}`,
+        label: source.tag?.trim() || source.lastParsedTag?.trim() || `#${index + 1} ${getSourceTypeLabel(source)}`,
       }));
   }, [activeNodes, sources]);
 

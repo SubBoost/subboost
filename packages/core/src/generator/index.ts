@@ -6,6 +6,7 @@ import { loadMihomoYaml } from "../config/yaml-schema";
 import {
   buildDefaultBaseConfigPatch,
   buildDefaultUserConfig,
+  DEFAULT_BASE_CONFIG_YAML,
 } from "@subboost/core/config/defaults";
 import {
   generateProxyGroups,
@@ -39,9 +40,12 @@ import { isMihomoSupportedProxyNode, normalizeMihomoVlessForGeneration } from ".
 import { getValidDialerRelayGroupNames } from "../subscription/dialer-relay-group-names";
 import { buildPolicyTargetContext } from "./policy-targets";
 import { resolveGroupListenerEntries, type GroupListenerTargetResolution } from "./group-listeners";
+import { buildScopedNodeIdentityKey } from "../node-identity";
+import { getNodeOriginName, getNodeSourceIds, ORIGIN_NAME_KEY } from "../subscription/node-source-state";
 
 export interface GenerateOptions {
   nodes: ParsedNode[];
+  cleanDuplicateConnections?: boolean;
   proxyProviders?: Record<string, unknown>;
   template?: TemplateType;
   userConfig?: Partial<UserConfig>;
@@ -248,8 +252,28 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
   // Mihomo 不支持的协议不能进入最终 YAML，否则一个无效节点会拖垮整份订阅。
   const supportedNodes = normalizedNodes.filter(isMihomoSupportedProxyNode);
 
+  // Keep all named choices whenever the config can select or reference them.
+  const canCleanConnections = options.cleanDuplicateConnections &&
+    (!baseConfigYaml.trim() || baseConfigYaml.trim() === DEFAULT_BASE_CONFIG_YAML.trim()) &&
+    !Object.keys(userConfig.listenerPorts ?? {}).length &&
+    !userConfig.customRules?.length &&
+    !dialerProxyGroups.length &&
+    !customProxyGroups.length &&
+    !customRuleSets.length &&
+    !Object.keys(proxyGroupAdvanced).length &&
+    !Object.keys(builtinRuleEdits ?? {}).length;
+  const seenConnections = new Set<string>();
+  const outputCandidates = canCleanConnections ? supportedNodes.filter((node) => {
+    const origin = getNodeOriginName(node);
+    if (!(ORIGIN_NAME_KEY in node) || node.name !== origin || isSubscriptionInfoNodeName(origin)) return true;
+    const key = buildScopedNodeIdentityKey(JSON.stringify(getNodeSourceIds(node).sort()), node);
+    if (seenConnections.has(key)) return false;
+    seenConnections.add(key);
+    return true;
+  }) : supportedNodes;
+
   // 确保 proxies.name 全局唯一（否则 Clash 校验会失败）
-  const uniqueNodes = ensureUniqueProxyNames(supportedNodes);
+  const uniqueNodes = ensureUniqueProxyNames(outputCandidates);
 
   // 中转代理组依赖节点名称；订阅更新/重命名后可能出现“引用了不存在的节点”。
   // 在生成阶段做一次清理，避免输出到 Clash 后出现无效 proxies 引用。

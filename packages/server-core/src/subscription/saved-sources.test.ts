@@ -109,6 +109,16 @@ describe("normalizeSavedSourcesForPersistence", () => {
     ).toEqual(["same", "same-2"]);
   });
 
+  it("retains the form marker while preserving the three source storage types", () => {
+    const sources = [
+      { id: "form", type: "yaml", content: "proxies: []", formNodeSource: true },
+      { id: "paste", type: "yaml", content: "proxies: []" },
+      { id: "legacy", type: "nodes", content: "ss://node" },
+      { id: "remote", type: "url", content: "https://example.com/sub" },
+    ];
+    expect(normalizeSavedSourcesForPersistence(sources)).toEqual(sources);
+  });
+
   it("drops empty or invalid source subscription userinfo", () => {
     expect(
       normalizeSavedSourcesForPersistence([

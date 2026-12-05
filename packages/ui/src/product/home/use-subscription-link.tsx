@@ -28,6 +28,7 @@ import {
   type AutoUpdateIntervalPolicyOverride,
 } from "@subboost/core/subscription/auto-update-interval";
 import type { NodeNameFilterConfig } from "@subboost/core/subscription/node-name-filter";
+import { EMPTY_FORM_NODE_SOURCE } from "@subboost/core/subscription/form-node-source";
 import { tryNormalizeSubscriptionUrlInput } from "@subboost/core/subscription/url-input";
 import { DEFAULT_NODE_NAME_TEMPLATE } from "@subboost/core/node-name-template";
 import { formatDateInBeijing } from "@subboost/core/time/beijing";
@@ -343,7 +344,7 @@ export function useSubscriptionLink({
             nodeNameFilter,
             // 用于“我的订阅 → 编辑”恢复输入源（保留 YAML/节点链接/多个 URL 的顺序）
             sources: storeSources
-            .filter((s) => typeof s?.content === "string" && s.content.trim())
+            .filter((s) => typeof s?.content === "string" && s.content.trim() && !(s.formNodeSource && s.content === EMPTY_FORM_NODE_SOURCE))
               .map((s) => {
                 const sourceSubscriptionUserInfo = normalizeSubscriptionUserInfo(
                   sourceSubscriptionInfoById.get(s.id) ?? s.subscriptionUserInfo
@@ -351,6 +352,7 @@ export function useSubscriptionLink({
                 return {
                   id: s.id,
                   type: s.type,
+                  ...(s.formNodeSource ? { formNodeSource: true } : {}),
                   content:
                     s.type === "url"
                       ? (tryNormalizeSubscriptionUrlInput(s.content) ?? s.content.trim())

@@ -42,7 +42,9 @@ type Props = {
   savingSettings: boolean;
   onSave: () => void;
   onResetLink?: () => void;
+  onDuplicate: () => void;
   resettingLink?: boolean;
+  duplicating?: boolean;
   userIsAdmin: boolean;
   autoUpdatePolicy?: AutoUpdateIntervalPolicy;
 };
@@ -62,12 +64,14 @@ export function SubscriptionSettingsDialog({
   savingSettings,
   onSave,
   onResetLink,
+  onDuplicate,
   resettingLink = false,
+  duplicating = false,
   userIsAdmin,
   autoUpdatePolicy,
 }: Props) {
   const policy = autoUpdatePolicy ?? resolveAutoUpdateIntervalPolicy(userIsAdmin);
-  const busy = savingSettings || resettingLink;
+  const busy = savingSettings || resettingLink || duplicating;
   const quotaWarning = subscription ? buildNodeQuotaWarning(subscription.autoUpdateState) : null;
   const quotaDisabled = subscription ? isNodeQuotaAutoUpdateDisabled(subscription.autoUpdateState) : false;
   return (
@@ -143,11 +147,14 @@ export function SubscriptionSettingsDialog({
         </DialogBody>
 
         <DialogFooter className="flex-row flex-wrap items-center justify-between gap-2 sm:justify-between">
-          {onResetLink && (
-            <Button variant="outline" className="border-red-400/60 text-red-400 hover:border-red-400 hover:bg-red-500/10 hover:text-red-300" onClick={onResetLink} disabled={busy}>
-              {resettingLink ? "重置中..." : "重置订阅链接"}
-            </Button>
-          )}
+          <div className="flex gap-2">
+            {onResetLink && (
+              <Button variant="outline" className="border-red-400/60 text-red-400 hover:border-red-400 hover:bg-red-500/10 hover:text-red-300" onClick={onResetLink} disabled={busy}>
+                {resettingLink ? "重置中..." : "重置订阅"}
+              </Button>
+            )}
+            <Button variant="outline" onClick={onDuplicate} disabled={busy}>复制订阅</Button>
+          </div>
           <div className="ml-auto flex gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>取消</Button>
             <Button onClick={onSave} disabled={busy}>{savingSettings ? "保存中..." : "保存"}</Button>

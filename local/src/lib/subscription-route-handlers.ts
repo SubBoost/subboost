@@ -3,6 +3,7 @@ import { apiError, json, jsonBodyError, LOCAL_JSON_BODY_LIMITS, readJsonBody } f
 import {
   createSubscription,
   deleteSubscription,
+  duplicateSubscription,
   getSubscription,
   listSubscriptions,
   refreshSubscription,
@@ -19,10 +20,15 @@ export async function listSubscriptionsResponse() {
 
 export async function createSubscriptionResponse(request: Request) {
   return withCurrentAdmin(async (admin) => {
-    const parsedBody = await readJsonBody(request, LOCAL_JSON_BODY_LIMITS.subscription);
-    if (!parsedBody.ok) return jsonBodyError(parsedBody);
-
     try {
+      const duplicateId = new URL(request.url).searchParams.get("duplicate");
+      if (duplicateId !== null) {
+        const subscription = await duplicateSubscription(admin.id, duplicateId);
+        if (!subscription) return apiError("Subscription not found.", "NOT_FOUND", 404);
+        return json({ subscription }, 201);
+      }
+      const parsedBody = await readJsonBody(request, LOCAL_JSON_BODY_LIMITS.subscription);
+      if (!parsedBody.ok) return jsonBodyError(parsedBody);
       const subscription = await createSubscription(admin.id, parsedBody.value);
       return json({ subscription }, 201);
     } catch (error) {

@@ -147,7 +147,7 @@ export function ProxyGroupNameEditor({
   className?: string;
   onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
 }) {
-  const draft = toProxyGroupNameDraft(value);
+  const draft = typeof value === "object" && value ? value : toProxyGroupNameDraft(value);
   const [query, setQuery] = React.useState("");
   const filteredEmojis = React.useMemo(() => {
     const keyword = query.trim();
@@ -222,7 +222,10 @@ export function ProxyGroupNameEditor({
         className="h-7 min-w-0 flex-1 text-xs"
         placeholder={namePlaceholder}
         autoFocus={autoFocus}
-        onKeyDown={onKeyDown}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+          onKeyDown?.(event);
+        }}
       />
     </div>
   );

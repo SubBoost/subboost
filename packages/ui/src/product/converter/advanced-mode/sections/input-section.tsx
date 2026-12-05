@@ -3,6 +3,9 @@
 import { AlertCircle, Check, Loader2, Maximize2, Server, X, ChevronUp, ChevronDown } from "lucide-react";
 import { Badge } from "@subboost/ui/components/ui/badge";
 import { IconButton } from "@subboost/ui/components/ui/icon-button";
+import { readFormNodes } from "@subboost/core/subscription/form-node-source";
+import { FormNodeSourceList } from "@subboost/ui/product/converter/form-node-source-list";
+import { getSourceTypeLabel } from "@subboost/ui/product/converter/source-type-info";
 import { Input } from "@subboost/ui/components/ui/input";
 import { Textarea } from "@subboost/ui/components/ui/textarea";
 import { cn } from "@subboost/ui/lib/utils";
@@ -23,13 +26,12 @@ export function InputSection({
 }) {
   const {
     addSource,
-    applyExpandedSourceContent,
     closeExpandedSourceEditor,
-    expandedSourceTailscaleStateDirs,
     error: globalError,
     expandedSource,
     expandedSourcePreviewName,
     handleImportSource,
+    getTailscaleStateDirs,
     moveSource,
     nodesBySourceId,
     removeSource,
@@ -37,6 +39,7 @@ export function InputSection({
     setShowAddMenu,
     showAddMenu,
     sources,
+    updateFormSource,
     updateSource,
     updateSourceMeta,
     updateSourceType,
@@ -63,8 +66,9 @@ export function InputSection({
         <div className="mt-2 space-y-2 pl-6">
           {sources.map((source, index) => {
             const typeInfo = sourceTypeInfo[source.type];
+            const formNodes = source.formNodeSource ? readFormNodes(source.content) : null;
             const sourceDisplayLabel = buildSourceDisplayLabel({
-              typeLabel: typeInfo.label,
+              typeLabel: getSourceTypeLabel(source),
               tag: source.tag,
               order: index + 1,
               total: sources.length,
@@ -73,21 +77,23 @@ export function InputSection({
             return (
               <div key={source.id} className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
                     <SourceTypeChoices
                       value={source.type}
+                      formNodeSource={Boolean(formNodes)}
+                      locked={Boolean(formNodes?.length)}
                       onChange={(type) => updateSourceType(source.id, type)}
                       compact
                     />
-                    <span className="text-xs text-fg-50">
+                    <span className="min-w-0 text-xs text-fg-50 [overflow-wrap:anywhere]">
                       {sourceDisplayLabel}
                     </span>
-                    <SourceStatusPopover source={source} nodes={sourceNodes} />
+                    {!formNodes && <SourceStatusPopover source={source} nodes={sourceNodes} />}
                     {(source.errorInfo || source.error) && (
                       <SubscriptionImportErrorBadge errorInfo={source.errorInfo} errorMessage={source.error} />
                     )}
                   </div>
-                  <div className="flex items-center gap-0.5">
+                  <div className="flex shrink-0 items-center gap-0.5">
                     <div className="flex flex-col">
                       <IconButton
                         label="上移"
@@ -108,37 +114,41 @@ export function InputSection({
                         <ChevronDown className="h-2.5 w-2.5" aria-hidden="true" />
                       </IconButton>
                     </div>
-                    <IconButton
-                      label="高级编辑"
-                      variant="ghost"
-                      onClick={() => setExpandedSourceId(source.id)}
-                      className="h-6 w-6 rounded p-1 text-fg-30 hover:bg-ink/5 hover:text-fg-50"
-                    >
-                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </IconButton>
-                    <IconButton
-                      label={source.parsing ? "导入中" : source.parsed ? "重新导入" : "导入此源"}
-                      variant="ghost"
-                      onClick={() => void handleImportSource(source.id)}
-                      disabled={!source.content.trim() || source.parsing}
-                      className={cn(
-                        "h-6 w-6 rounded p-1 transition-colors disabled:opacity-100",
-                        source.parsing
-                          ? "text-indigo-400"
-                          : source.parsed
-                            ? "text-green-400 hover:text-green-300"
-                            : source.content.trim()
-                              ? "text-fg-50 hover:text-indigo-400 hover:bg-indigo-500/10"
-                              : "text-fg-50 cursor-not-allowed"
-                      )}
-                      title={source.parsing ? "导入中..." : source.parsed ? "重新导入" : "导入此源"}
-                    >
-                      {source.parsing ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                    </IconButton>
+                    {!formNodes && (
+                      <>
+                        <IconButton
+                          label="高级编辑"
+                          variant="ghost"
+                          onClick={() => setExpandedSourceId(source.id)}
+                          className="h-6 w-6 rounded p-1 text-fg-30 hover:bg-ink/5 hover:text-fg-50"
+                        >
+                          <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </IconButton>
+                        <IconButton
+                          label={source.parsing ? "导入中" : source.parsed ? "重新导入" : "导入此源"}
+                          variant="ghost"
+                          onClick={() => void handleImportSource(source.id)}
+                          disabled={!source.content.trim() || source.parsing}
+                          className={cn(
+                            "h-6 w-6 rounded p-1 transition-colors disabled:opacity-100",
+                            source.parsing
+                              ? "text-indigo-400"
+                              : source.parsed
+                                ? "text-green-400 hover:text-green-300"
+                                : source.content.trim()
+                                  ? "text-fg-50 hover:text-indigo-400 hover:bg-indigo-500/10"
+                                  : "text-fg-50 cursor-not-allowed"
+                          )}
+                          title={source.parsing ? "导入中..." : source.parsed ? "重新导入" : "导入此源"}
+                        >
+                          {source.parsing ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </IconButton>
+                      </>
+                    )}
                     {sources.length > 1 && (
                       <IconButton
                         label="删除导入源"
@@ -151,7 +161,14 @@ export function InputSection({
                     )}
                   </div>
                 </div>
-                {source.type === "url" ? (
+                {formNodes ? (
+                  <FormNodeSourceList
+                    nodes={formNodes}
+                    onChange={(content) => updateFormSource(source.id, content)}
+                    tailscaleStateDirs={getTailscaleStateDirs(source.id)}
+                    compact
+                  />
+                ) : source.type === "url" ? (
                   <Input
                     value={source.content}
                     onChange={(e) => updateSource(source.id, e.target.value)}
@@ -185,8 +202,6 @@ export function InputSection({
         onClose={closeExpandedSourceEditor}
         onUpdateContent={updateSource}
         onUpdateMeta={updateSourceMeta}
-        onApplyContent={applyExpandedSourceContent}
-        tailscaleStateDirs={expandedSourceTailscaleStateDirs}
       />
     </div>
   );

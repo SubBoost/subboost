@@ -24,9 +24,8 @@ import type {
 } from "./proxy-group-rule-targets";
 import { ProxyGroupsModuleRulesPanel } from "./proxy-groups-module-rules-panel";
 import {
-  buildProxyGroupName,
-  parseProxyGroupNameDraft,
   ProxyGroupNameEditor,
+  type ProxyGroupNameDraft,
 } from "./proxy-group-name-editor";
 import { ProxyGroupSummary } from "./proxy-group-summary";
 import {
@@ -137,9 +136,9 @@ export function ProxyGroupsModuleCard({
   isEnabled: boolean;
   onToggleEnabled: () => void;
   isEditing: boolean;
-  editingName: string;
+  editingName: ProxyGroupNameDraft | null;
   editingDescription?: string;
-  onChangeEditingName: (value: string) => void;
+  onChangeEditingName: (value: ProxyGroupNameDraft) => void;
   onChangeEditingDescription?: (value: string) => void;
   onStartEditing: () => void;
   onCancelEditing: () => void;
@@ -280,8 +279,8 @@ export function ProxyGroupsModuleCard({
                 )}
               >
                 <ProxyGroupNameEditor
-                  value={parseProxyGroupNameDraft(editingName, module.emoji)}
-                  onChange={(draft) => onChangeEditingName(buildProxyGroupName(draft))}
+                  value={editingName}
+                  onChange={onChangeEditingName}
                   namePlaceholder="代理组名称"
                   allowEmptyEmoji={false}
                   autoFocus
@@ -297,6 +296,7 @@ export function ProxyGroupsModuleCard({
                     className="h-7 min-w-0 border-ink/10 bg-ink/5 text-xs"
                     onChange={(event) => onChangeEditingDescription(event.target.value)}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                       if (e.key === "Enter") onCommitEditing();
                       if (e.key === "Escape") onCancelEditing();
                     }}

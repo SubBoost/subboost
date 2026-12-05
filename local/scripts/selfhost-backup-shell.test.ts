@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 
 const publicRoot = path.resolve(__dirname, "../..");
 
-function runBackupScenario(failure: "none" | "verify" | "read" | "dump" | "write" | "empty" | "drain") {
+function runBackupScenario(
+  failure: "none" | "verify" | "read" | "dump" | "write" | "empty" | "drain",
+  managedInstall = false,
+) {
   return spawnSync("bash", ["-lc", "exec \"$BASH\" -s"], {
     cwd: publicRoot,
     encoding: "utf8",
@@ -29,7 +32,9 @@ function runBackupScenario(failure: "none" | "verify" | "read" | "dump" | "write
       compose() {
         case "$*" in
           *"pg_dump -Fc"*)
-            if [ "$failure" != "empty" ]; then
+            if [ "${managedInstall}" = "true" ]; then
+              printf 'example PostgreSQL dump'
+            elif [ "$failure" != "empty" ]; then
               dd if=/dev/zero bs=1048576 count=2 2>/dev/null
             fi
             if [ "$failure" = "dump" ]; then return 23; fi
@@ -41,6 +46,25 @@ function runBackupScenario(failure: "none" | "verify" | "read" | "dump" | "write
           *) return 99 ;;
         esac
       }
+      if [ "${managedInstall}" = "true" ]; then
+        is_root() { return 0; }
+        setfacl() {
+          [ "$#" = 4 ] && [ "$1" = "-m" ] && [ "$3" = "--" ] && [ -f "$4" ] || return 78
+          printf 'acl=%s:%s\\n' "$2" "$(basename -- "$4")"
+        }
+        date() { printf '20260101T000000Z\\n'; }
+        mkdir "$BACKUP_DIR"
+        printf '4711\\n' > "$WEB_UPDATE_OWNER"
+        printf 'APP_URL=http://127.0.0.1:31000\\n' > "$home/new.env"
+        atomic_install_file "$home/new.env" "$ENV_FILE" 600
+        create_verified_dump "$BACKUP_DIR/update-rollback-20260101T000000Z.dump"
+        backup_cmd
+        cmp "$home/new.env" "$ENV_FILE"
+        cmp "$ENV_FILE" "$BACKUP_DIR/subboost-20260101T000000Z.env"
+        [ -s "$BACKUP_DIR/update-rollback-20260101T000000Z.dump" ]
+        [ -s "$BACKUP_DIR/subboost-20260101T000000Z.dump" ]
+        exit 0
+      fi
       output="$home/backup.dump"
       if create_verified_dump "$output"; then status=0; else status=$?; fi
       printf 'status=%s\\n' "$status"
@@ -53,6 +77,15 @@ function runBackupScenario(failure: "none" | "verify" | "read" | "dump" | "write
 }
 
 describe("self-host backup verification", () => {
+  it("keeps the recorded installer able to read files written by the root updater", () => {
+    const result = runBackupScenario("none", true);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toMatch(/^acl=u:4711:r--:\.env\.candidate\.\d+$/m);
+    expect(result.stdout).toContain("acl=u:4711:r--:update-rollback-20260101T000000Z.dump.partial");
+    expect(result.stdout).toContain("acl=u:4711:r--:subboost-20260101T000000Z.dump.partial");
+    expect(result.stdout).toContain("acl=u:4711:r--:subboost-20260101T000000Z.env");
+  });
+
   it("accepts a large dump when the directory verifier reads only a prefix", () => {
     const result = runBackupScenario("none");
     expect(result.status, result.stderr).toBe(0);

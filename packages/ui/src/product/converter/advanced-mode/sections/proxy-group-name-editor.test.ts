@@ -137,8 +137,13 @@ describe("ProxyGroupNameEditor", () => {
     mocks.dropdownItems.find((props: any) => props.children === "🤖").onClick();
     expect(onChange).toHaveBeenCalledWith({ emoji: "🤖", name: "旧名称" });
 
-    nameInput.onKeyDown({ key: "Enter" });
-    expect(onKeyDown).toHaveBeenCalledWith({ key: "Enter" });
+    nameInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: true } });
+    nameInput.onKeyDown({ key: "Escape", nativeEvent: { keyCode: 229 } });
+    expect(onKeyDown).not.toHaveBeenCalled();
+
+    const enter = { key: "Enter", nativeEvent: { isComposing: false } };
+    nameInput.onKeyDown(enter);
+    expect(onKeyDown).toHaveBeenCalledWith(enter);
   });
 
   it("filters the emoji dropdown by search text", () => {

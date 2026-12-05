@@ -128,8 +128,8 @@ async function validatePublicFetchTarget(
   return { ok: true, addresses: addressesToCheck };
 }
 
-async function readFetchBodyLimited(response: Response, maxBytes: number): Promise<string> {
-  if (!response.body) return "";
+async function readFetchBodyBytesLimited(response: Response, maxBytes: number): Promise<Uint8Array> {
+  if (!response.body) return new Uint8Array();
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -149,7 +149,7 @@ async function readFetchBodyLimited(response: Response, maxBytes: number): Promi
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
 }
 
 async function requestUnpinnedText(params: {
@@ -158,6 +158,7 @@ async function requestUnpinnedText(params: {
   userAgent: string;
   maxBytes: number;
   signal: AbortSignal;
+  rawBytes?: boolean;
 }): Promise<DirectHttpResponse> {
   const response = await fetch(params.url, {
     method: params.method,
@@ -179,14 +180,19 @@ async function requestUnpinnedText(params: {
     await response.body?.cancel().catch(() => undefined);
     throw new ResponseTooLargeError();
   }
-  const content = params.method === "HEAD" ? "" : await readFetchBodyLimited(response, params.maxBytes);
-  return { status: response.status, headers, content };
+  const status = response.status;
+  if (params.method === "HEAD") return { status, headers, content: "" };
+  const bytes = await readFetchBodyBytesLimited(response, params.maxBytes);
+  return params.rawBytes
+    ? { status, headers, content: "", contentBytes: bytes }
+    : { status, headers, content: new TextDecoder().decode(bytes) };
 }
 
 async function fetchTextDirect(
   request: SourceImportTransportRequest,
-  allowUnsafeSubscriptionSources: boolean
-): Promise<SourceImportTransportResult> {
+  allowUnsafeSubscriptionSources: boolean,
+  rawBytes?: boolean
+): Promise<SourceImportTransportResult & { contentBytes?: Uint8Array }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), request.timeoutMs);
 
@@ -206,6 +212,7 @@ async function fetchTextDirect(
             userAgent: request.userAgent,
             maxBytes: request.maxBytes,
             signal: controller.signal,
+            rawBytes,
           })
         : await requestUnpinnedText({
             url: currentUrl,
@@ -213,6 +220,7 @@ async function fetchTextDirect(
             userAgent: request.userAgent,
             maxBytes: request.maxBytes,
             signal: controller.signal,
+            rawBytes,
           });
 
       if (response.status < 300 || response.status >= 400) break;
@@ -223,7 +231,7 @@ async function fetchTextDirect(
     }
 
     if (!response) return toFailure("订阅重定向次数过多", 310);
-    const { headers, content } = response;
+    const { headers, content, contentBytes } = response;
     if (response.status < 200 || response.status >= 300) {
       return toFailure(`HTTP ${response.status}`, response.status);
     }
@@ -231,6 +239,7 @@ async function fetchTextDirect(
     return {
       ok: true,
       content,
+      ...(rawBytes && { contentBytes }),
       headers,
       responseStatus: response.status,
     };
@@ -243,10 +252,11 @@ async function fetchTextDirect(
   }
 }
 
-export async function fetchRuleContentDirect(url: string): Promise<SourceImportTransportResult> {
+export async function fetchRuleContentDirect(url: string): Promise<Uint8Array | null> {
   const allowUnsafeSubscriptionSources = await getAllowUnsafeSubscriptionSources();
-  return fetchTextDirect({ url, userAgent: SUBSCRIPTION_IMPORT_USER_AGENTS[0], purpose: "content",
-    timeoutMs: 15000, maxBytes: 10 * 1024 * 1024 }, allowUnsafeSubscriptionSources);
+  const result = await fetchTextDirect({ url, userAgent: SUBSCRIPTION_IMPORT_USER_AGENTS[0], purpose: "content",
+    timeoutMs: DEFAULT_TIMEOUT_MS, maxBytes: DEFAULT_MAX_BYTES }, allowUnsafeSubscriptionSources, true);
+  return result.ok ? result.contentBytes ?? null : null;
 }
 
 export async function importSourceUrlDirect(request: SourceImportRequest): Promise<SourceImportResult> {

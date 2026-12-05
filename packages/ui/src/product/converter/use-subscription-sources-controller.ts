@@ -3,8 +3,10 @@
 import * as React from "react";
 import { DEFAULT_NODE_NAME_TEMPLATE, formatNodeNameFromTemplate } from "@subboost/core/node-name-template";
 import { normalizeSubscriptionImportErrorInfo } from "@subboost/core/subscription/import-error";
+import { EMPTY_FORM_NODE_SOURCE } from "@subboost/core/subscription/form-node-source";
+import type { AddSourceType } from "./source-controls";
 import type { ParsedNode } from "@subboost/core/types/node";
-import { getNodeSourceIds, useConfigStore, type SourceType, type SubscriptionSource } from "@subboost/ui/store/config-store";
+import { getNodeSourceIds, useConfigStore, type SubscriptionSource } from "@subboost/ui/store/config-store";
 import { useUserStore } from "@subboost/ui/store/user-store";
 import { toast } from "@subboost/ui/components/ui/toaster";
 import { useProductInteractionAdapter, type ProductInteractionResult } from "@subboost/ui/product/interactions";
@@ -62,6 +64,11 @@ function sourceMetaNeedsReimport(patch: Partial<SubscriptionSource>): boolean {
 }
 
 /** state-dir values of known Tailscale nodes, excluding those owned by one source. */
+function sourceKind(source: SubscriptionSource): AddSourceType {
+  if (source.type === "url") return "url";
+  return source.formNodeSource ? "form" : "yaml";
+}
+
 function collectTailscaleStateDirs(nodes: ParsedNode[], excludeSourceId?: string): unknown[] {
   return nodes
     .filter((node) => node.type === "tailscale" && !(excludeSourceId && getNodeSourceIds(node).includes(excludeSourceId)))
@@ -145,12 +152,14 @@ export function useSubscriptionSourcesController({ mode }: Options) {
     setExpandedSourceId(null);
   }, [expandedSource, expandedSourceSnapshot, parseSingleSource]);
 
+  // Pasted sources cover the two stored text types, so they keep the combined allowance.
   const ensureSourceQuota = React.useCallback(
-    (type: SourceType): boolean => {
-      const used = sources.filter((source) => source.type === type).length;
-      if (used < maxSourcesPerType) return true;
+    (kind: AddSourceType): boolean => {
+      const limit = kind === "yaml" ? maxSourcesPerType * 2 : maxSourcesPerType;
+      const used = sources.filter((source) => sourceKind(source) === kind).length;
+      if (used < limit) return true;
       toast({
-        title: user ? `每种导入方式最多 ${maxSourcesPerType} 个` : "未登录用户每种导入方式最多 2 个（登录后可提升）",
+        title: user ? `这种导入方式最多 ${limit} 个` : `未登录用户这种导入方式最多 ${limit} 个（登录后可提升）`,
         variant: "warning",
       });
       return false;
@@ -159,15 +168,17 @@ export function useSubscriptionSourcesController({ mode }: Options) {
   );
 
   const addSource = React.useCallback(
-    (type: SourceType = "url") => {
-      if (!ensureSourceQuota(type)) {
+    (choice: AddSourceType = "url") => {
+      const type = choice === "form" ? "yaml" : choice;
+      if (!ensureSourceQuota(choice)) {
         setShowAddMenu(false);
         return;
       }
       const newSource: SubscriptionSource = {
         id: Date.now().toString(),
         type,
-        content: "",
+        content: choice === "form" ? EMPTY_FORM_NODE_SOURCE : "",
+        ...(choice === "form" ? { formNodeSource: true, parsed: true } : {}),
         nameTemplate: DEFAULT_NODE_NAME_TEMPLATE,
       };
       setSources([...sources, newSource]);
@@ -179,26 +190,6 @@ export function useSubscriptionSourcesController({ mode }: Options) {
       setShowAddMenu(false);
     },
     [ensureSourceQuota, interactions, mode, setSources, sources]
-  );
-
-  /** Write form-applied content and close the editor, importing at most once. */
-  const applyExpandedSourceContent = React.useCallback(
-    (content: string) => {
-      if (!expandedSource || expandedSource.content === content) {
-        closeExpandedSourceEditor();
-        return;
-      }
-      const sourceId = expandedSource.id;
-      setSources(sources.map((source) => (source.id === sourceId ? markSourceAsPendingImport({ ...source, content }) : source)));
-      setExpandedSourceId(null);
-      if (!expandedSource.parsing) void parseSingleSource(sourceId);
-    },
-    [closeExpandedSourceEditor, expandedSource, parseSingleSource, setSources, sources]
-  );
-
-  const expandedSourceTailscaleStateDirs = React.useMemo(
-    () => collectTailscaleStateDirs(nodes, expandedSource?.id),
-    [expandedSource?.id, nodes]
   );
 
   const removeSource = React.useCallback(
@@ -221,6 +212,13 @@ export function useSubscriptionSourcesController({ mode }: Options) {
     },
     [setSources, sources]
   );
+
+  const updateFormSource = React.useCallback((id: string, content: string) => {
+    updateSource(id, content);
+    void parseSingleSource(id);
+  }, [parseSingleSource, updateSource]);
+
+  const getTailscaleStateDirs = (sourceId: string) => collectTailscaleStateDirs(nodes, sourceId);
 
   const updateSourceMeta = React.useCallback(
     (id: string, patch: Partial<SubscriptionSource>) => {
@@ -249,18 +247,11 @@ export function useSubscriptionSourcesController({ mode }: Options) {
   );
 
   const updateSourceType = React.useCallback(
-    (id: string, type: SourceType) => {
+    (id: string, kind: AddSourceType) => {
       const current = sources.find((source) => source.id === id);
-      if (!current || current.type === type) return;
-
-      const used = sources.filter((source) => source.type === type).length;
-      if (used >= maxSourcesPerType) {
-        toast({
-          title: user ? `每种导入方式最多 ${maxSourcesPerType} 个` : "未登录用户每种导入方式最多 2 个（登录后可提升）",
-          variant: "warning",
-        });
-        return;
-      }
+      if (!current || sourceKind(current) === kind) return;
+      if (!ensureSourceQuota(kind)) return;
+      const type = kind === "form" ? "yaml" : kind;
 
       setSources(
         sources.map((source) => {
@@ -269,7 +260,8 @@ export function useSubscriptionSourcesController({ mode }: Options) {
           return markSourceAsPendingImport({
             ...source,
             type,
-            content: "",
+            content: kind === "form" ? EMPTY_FORM_NODE_SOURCE : "",
+            formNodeSource: kind === "form" ? true : undefined,
             useProxyProviders: type === "url" ? Boolean(source.useProxyProviders) : undefined,
             userinfoUrl: type === "url" ? source.userinfoUrl : undefined,
             userinfoUserAgent: type === "url" ? source.userinfoUserAgent : undefined,
@@ -279,8 +271,9 @@ export function useSubscriptionSourcesController({ mode }: Options) {
           });
         })
       );
+      if (kind === "form") void parseSingleSource(id);
     },
-    [maxSourcesPerType, setSources, sources, user]
+    [ensureSourceQuota, parseSingleSource, setSources, sources]
   );
 
   const handleImportSource = React.useCallback(
@@ -311,13 +304,12 @@ export function useSubscriptionSourcesController({ mode }: Options) {
 
   return {
     addSource,
-    applyExpandedSourceContent,
     closeExpandedSourceEditor,
-    expandedSourceTailscaleStateDirs,
     error,
     expandedSource,
     expandedSourcePreviewName,
     handleImportSource,
+    getTailscaleStateDirs,
     maxSourcesPerType,
     moveSource,
     nodeCount,
@@ -327,6 +319,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
     setShowAddMenu,
     showAddMenu,
     sources,
+    updateFormSource,
     updateSource,
     updateSourceMeta,
     updateSourceType,

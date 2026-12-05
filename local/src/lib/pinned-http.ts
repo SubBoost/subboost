@@ -14,6 +14,7 @@ export type DirectHttpResponse = {
   status: number;
   headers: Record<string, string>;
   content: string;
+  contentBytes?: Uint8Array;
 };
 
 function normalizeHeaders(headers: IncomingHttpHeaders): Record<string, string> {
@@ -25,7 +26,7 @@ function normalizeHeaders(headers: IncomingHttpHeaders): Record<string, string> 
   return out;
 }
 
-async function readLimitedBody(response: IncomingMessage, maxBytes: number): Promise<string> {
+async function readLimitedBodyBytes(response: IncomingMessage, maxBytes: number): Promise<Buffer> {
   const encoding = String(response.headers["content-encoding"] || "").trim().toLowerCase();
   const decoded = encoding === "gzip" || encoding === "x-gzip"
     ? response.pipe(createGunzip())
@@ -49,7 +50,7 @@ async function readLimitedBody(response: IncomingMessage, maxBytes: number): Pro
     if (decoded !== response) decoded.destroy();
     throw error;
   }
-  return Buffer.concat(chunks, total).toString("utf8");
+  return Buffer.concat(chunks, total);
 }
 
 function openPinnedRequest(params: {
@@ -92,6 +93,7 @@ export async function requestPinnedText(params: {
   userAgent: string;
   maxBytes: number;
   signal: AbortSignal;
+  rawBytes?: boolean;
 }): Promise<DirectHttpResponse> {
   const parsed = new URL(params.url);
   let lastError: unknown = new Error("No validated address is available");
@@ -117,7 +119,13 @@ export async function requestPinnedText(params: {
     response.destroy();
     throw new ResponseTooLargeError();
   }
-  const content = params.method === "HEAD" ? "" : await readLimitedBody(response, params.maxBytes);
-  if (params.method === "HEAD") response.resume();
-  return { status: response.statusCode || 0, headers, content };
+  const status = response.statusCode || 0;
+  if (params.method === "HEAD") {
+    response.resume();
+    return { status, headers, content: "" };
+  }
+  const bytes = await readLimitedBodyBytes(response, params.maxBytes);
+  return params.rawBytes
+    ? { status, headers, content: "", contentBytes: bytes }
+    : { status, headers, content: bytes.toString("utf8") };
 }

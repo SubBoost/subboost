@@ -45,6 +45,15 @@ function expectExecutable(filePath: string): void {
   expect(statSync(filePath).mode & 0o111).not.toBe(0);
 }
 
+function writeManagerFixture(root: string): void {
+  writeText(
+    root,
+    "local/scripts/subboost.sh",
+    "#!/usr/bin/env bash\r\n# BEGIN MAINTENANCE MODULE\r\nsource example.sh\r\n# END MAINTENANCE MODULE\r\nbackup_cmd\r\n",
+  );
+  writeText(root, "local/scripts/subboost-maintenance.sh", "backup_cmd() { echo subboost; }\r\n");
+}
+
 function withTempVersionRepo(run: (root: string) => void): void {
   const root = mkdtempSync(join(tmpdir(), "subboost-public-release-assets-"));
   try {
@@ -68,7 +77,7 @@ function withTempVersionRepo(run: (root: string) => void): void {
         "",
       ].join("\r\n"),
     );
-    writeText(root, "public/local/scripts/subboost.sh", "#!/usr/bin/env bash\r\necho subboost\r\n");
+    writeManagerFixture(join(root, "public"));
     run(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -132,7 +141,10 @@ describe("public selfhost release assets script", () => {
       expect(installScript).not.toContain(
         'DEFAULT_COMPOSE_URL="https://github.com/SubBoost/subboost/releases/latest/download/docker-compose.image.yml"'
       );
-      expect(readFileSync(join(bundle.output, "subboost-manager"), "utf8")).not.toContain("\r");
+      const manager = readFileSync(join(bundle.output, "subboost-manager"), "utf8");
+      expect(manager).not.toContain("\r");
+      expect(manager).toContain("backup_cmd() { echo subboost; }\nbackup_cmd\n");
+      expect(manager).not.toContain("source example.sh");
       const releaseCompose = readFileSync(join(bundle.output, "docker-compose.image.yml"), "utf8");
       expect(releaseCompose).toContain(
         "image: ${SUBBOOST_CANDIDATE_IMAGE:-ghcr.io/subboost/subboost@sha256:abc123}",
@@ -309,7 +321,7 @@ describe("public selfhost release assets script", () => {
         "services:\n  app:\n    image: ${SUBBOOST_IMAGE:?set SUBBOOST_IMAGE}\n",
       );
       writeText(root, "local/scripts/install.sh", "#!/usr/bin/env bash\necho install\n");
-      writeText(root, "local/scripts/subboost.sh", "#!/usr/bin/env bash\necho subboost\n");
+      writeManagerFixture(root);
 
       expect(() => publicReleaseAssets.buildManifest(root, publicReleaseAssets.parseArgs([]))).toThrow(
         "git rev-parse HEAD failed"

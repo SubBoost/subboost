@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { load } from "js-yaml";
 import { resolveNodeNameFilter } from "@subboost/core/subscription/node-name-filter";
 import type { ParsedNode } from "@subboost/core/types/node";
 import type { SubscriptionSource } from "./definitions";
+import { computeGeneratedYaml } from "./generated-yaml";
 import {
   PROXY_PROVIDER_HINT,
   createHarness,
@@ -134,6 +136,26 @@ describe("createSourceActions", () => {
     expect(getState().nodes.map((item: ParsedNode) => item.name)).toEqual(["Existing"]);
     expect(getState().parseErrors).toEqual(["bad syntax"]);
     expect(getState().isLoading).toBe(false);
+  });
+
+  it("selects and exports pasted originals that share a connection with a stored node", async () => {
+    const { parseSubscription } = await vi.importActual<typeof import("@subboost/core/parser")>("@subboost/core/parser");
+    mocks.parseSubscription.mockImplementation(parseSubscription);
+    const content = ["Traffic: 10 GB", "Expire: tomorrow", "HK 01", "HK 01"]
+      .map((name) => `trojan://fixture@local.subboost.test:443#${encodeURIComponent(name)}`).join("\n");
+    const { actions, getState } = createHarness({
+      nodes: parseSubscription(content.split("\n")[0]).nodes,
+      nodeNameFilter: { enabled: true, excludeRegexes: ["^Traffic:"] },
+      listenerPorts: { "HK 01": 12000 },
+    });
+    actions.parseContent(content);
+    const state = getState();
+    expect(state.nodes.map((item: ParsedNode) => item.name)).toEqual(["Traffic: 10 GB", "Expire: tomorrow", "HK 01"]);
+    expect(resolveNodeNameFilter(state.nodes, state.nodeNameFilter).effectiveNodes.map(({ name }) => name)).toEqual(["Expire: tomorrow", "HK 01"]);
+    expect(load(computeGeneratedYaml(state))).toMatchObject({
+      proxies: [{ name: "Expire: tomorrow" }, { name: "HK 01" }],
+      listeners: [expect.objectContaining({ port: 12000, proxy: "HK 01" })],
+    });
   });
 
   it("falls back to a generic pasted-content parse error for non-Error throws", () => {

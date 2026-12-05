@@ -163,14 +163,16 @@ function buildManifest(publicRoot, args) {
   };
 }
 
-function copyFile(publicRoot, from, to, options = {}) {
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  const source = path.join(publicRoot, from);
-  if (options.normalizeLineEndings) {
-    fs.writeFileSync(to, fs.readFileSync(source, "utf8").replace(/\r\n/g, "\n"), "utf8");
-    return;
+function bundleManager(publicRoot) {
+  const readScript = (file) =>
+    fs.readFileSync(path.join(publicRoot, "local/scripts", file), "utf8").replace(/\r\n/g, "\n");
+  const manager = readScript("subboost.sh");
+  const moduleMarker = /^# BEGIN MAINTENANCE MODULE\n[\s\S]*?^# END MAINTENANCE MODULE$/gm;
+  const count = manager.match(moduleMarker)?.length ?? 0;
+  if (count !== 1) {
+    throw new Error(`Expected one maintenance module marker in subboost.sh, found ${count}.`);
   }
-  fs.copyFileSync(source, to);
+  return manager.replace(moduleMarker, () => readScript("subboost-maintenance.sh").trimEnd());
 }
 
 function escapeRegExp(value) {
@@ -241,12 +243,13 @@ function createBundle(publicRoot, args) {
   const output = path.resolve(publicRoot, args.output);
   const manifest = buildManifest(publicRoot, args);
   if (args.dryRun) return { manifest, output };
+  const manager = bundleManager(publicRoot);
 
   fs.rmSync(output, { force: true, recursive: true });
   fs.mkdirSync(output, { recursive: true });
   writeReleaseCompose(publicRoot, path.join(output, "docker-compose.image.yml"), manifest.image);
   copyInstallScript(publicRoot, path.join(output, "install.sh"), args);
-  copyFile(publicRoot, "local/scripts/subboost.sh", path.join(output, MANAGER_ASSET_NAME), { normalizeLineEndings: true });
+  fs.writeFileSync(path.join(output, MANAGER_ASSET_NAME), manager, "utf8");
   fs.chmodSync(path.join(output, "install.sh"), 0o755);
   fs.chmodSync(path.join(output, MANAGER_ASSET_NAME), 0o755);
   fs.writeFileSync(path.join(output, "release.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");

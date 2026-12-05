@@ -12,6 +12,16 @@ function parse(text: string, overrides: Partial<ParseCustomRuleBatchImportOption
 }
 
 describe("batch import current selections", () => {
+  it("queues an MRS URL without a type segment and uses its resolved metadata", () => {
+    const path = "https://local.subboost.test/rules.mrs";
+    const result = parse(`${url}\n${path}`, { allowRemoteRuleSets: true });
+    expect(result).toMatchObject({ canImport: true, errorCount: 0, pendingRuleSetUrls: [path] });
+    expect(result.ruleSets).toHaveLength(1);
+    const metadata = { path, name: "rules", format: "mrs", behavior: "ipcidr" } as const;
+    const resolved = parse(path, { allowRemoteRuleSets: true, resolvedRuleSets: new Map([[path, metadata]]) });
+    expect(resolved.pendingRuleSetUrls).toEqual([]);
+    expect(resolved.ruleSets).toEqual([{ ...metadata, id: "rules", target: "Proxy", noResolve: true }]);
+  });
   it.each(CUSTOM_RULE_TYPES.filter((type) => !isLogicRuleType(type)))("inherits the selected %s type, target and no-resolve for plain values", (defaultType) => {
     const result = parse("value", { defaultType });
     expect(result.canImport).toBe(true);

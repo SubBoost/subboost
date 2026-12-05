@@ -75,12 +75,17 @@ export function parseRuleSetUrl(input: string): { name: string; path: string; pa
   return { name: filename.replace(/\.(mrs|yaml|yml|txt|list)$/i, "") || url.hostname, path, pathname };
 }
 
+export function getMrsPathBehavior(pathname: string): "domain" | "ipcidr" | null {
+  if (!/\/[^/]+\.mrs$/i.test(pathname)) return null;
+  return /\/geoip\//i.test(pathname) ? "ipcidr" : /\/geosite\//i.test(pathname) ? "domain" : null;
+}
+
 /** Metadata for the existing MRS provider model, without changing the supplied URL. */
 export function parseManualRuleSetUrl(input: string): Pick<CustomRuleSet, "name" | "path" | "behavior"> {
   const { name, path, pathname } = parseRuleSetUrl(input);
   const filename = pathname.split("/").pop() ?? "";
   if (!/^.+\.mrs$/i.test(filename)) throw new Error("目前支持 .mrs 格式的规则集链接");
-  const behavior = /\/geoip\//i.test(pathname) ? "ipcidr" : /\/geosite\//i.test(pathname) ? "domain" : null;
+  const behavior = getMrsPathBehavior(pathname);
   if (!behavior) throw new Error("链接需包含 geosite 或 geoip 路径，以便自动识别规则集类型");
   return { name, path, behavior };
 }

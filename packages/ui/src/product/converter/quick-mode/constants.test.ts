@@ -9,8 +9,8 @@ describe("quick mode constants", () => {
       label: "订阅链接",
       placeholder: "https://example.com/sub?token=xxx",
     });
-    expect(sourceTypeInfo.yaml.placeholder).toContain("proxies:");
-    expect(sourceTypeInfo.nodes.placeholder).toContain("hysteria2");
+    expect(sourceTypeInfo.yaml).toMatchObject({ label: "粘贴节点", placeholder: "粘贴 Clash YAML 或节点分享链接，例如：\nss://...\nvless://..." });
+    expect(sourceTypeInfo.nodes).toBe(sourceTypeInfo.yaml);
   });
 
   it("keeps the quick template picker ordered from minimal to full", () => {

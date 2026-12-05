@@ -1,14 +1,15 @@
 import * as React from "react";
-import { isValidRuleSetFormatBehavior, parseManualRuleSetUrl, parseRuleSetUrl } from "@subboost/core/rules/rule-model";
+import { getMrsPathBehavior, isValidRuleSetFormatBehavior, parseRuleSetUrl } from "@subboost/core/rules/rule-model";
 import type { RuleSetMetadata } from "@subboost/core/types/config";
 import type { ProductRulesApi } from "@subboost/ui/product/api-adapter";
 
 export function resolveRuleSetUrl(url: string, api?: ProductRulesApi, signal?: AbortSignal): RuleSetMetadata | Promise<RuleSetMetadata> {
   const parsed = parseRuleSetUrl(url);
-  if (/\.mrs$/i.test(parsed.pathname)) return parseManualRuleSetUrl(url);
+  const behavior = getMrsPathBehavior(parsed.pathname);
+  if (behavior) return { name: parsed.name, path: parsed.path, behavior };
   if (!api?.detectRuleSet) throw new Error("规则格式识别暂时不可用");
   return api.detectRuleSet({ url: parsed.path, signal }).then((result) => {
-    if (!isValidRuleSetFormatBehavior(result.format, result.behavior) || !["text", "yaml"].includes(result.format ?? "")) {
+    if (!result.format || !isValidRuleSetFormatBehavior(result.format, result.behavior)) {
       throw new Error("无法识别规则文件");
     }
     return { name: parsed.name, path: parsed.path, format: result.format, behavior: result.behavior };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BaseConfigYamlError, generateClashConfig, generateClashYaml } from "./index";
 import type { ParsedNode } from "@subboost/core/types/node";
+import { buildGenerateOptionsFromConfig } from "@subboost/core/subscription/config-utils";
 
 function ssNode(patch: Partial<ParsedNode> = {}): ParsedNode {
   return {
@@ -49,6 +50,29 @@ describe("generateClashConfig", () => {
     const proxies = config.proxies ?? [];
     expect(proxies.map((node) => node.name)).toEqual(["Node", "Node (2)"]);
     expect(proxies.map((node) => node.type)).toEqual(["ss", "ss"]);
+  });
+
+  it("cleans unreferenced duplicate connections in the default subscription export", () => {
+    const nodes = [
+      { ...ssNode({ name: "First" }), _originName: "First", _sourceIds: ["one"] },
+      { ...ssNode({ name: "Second" }), _originName: "Second", _sourceIds: ["one"] },
+      { ...ssNode({ name: "Third" }), _originName: "Third", _sourceIds: ["one"] },
+      { ...ssNode({ name: "Alias" }), _originName: "Original", _sourceIds: ["one"] },
+      { ...ssNode({ name: "Other source" }), _originName: "Other source", _sourceIds: ["two"] },
+    ];
+    const defaults = generateClashConfig(buildGenerateOptionsFromConfig({}, { nodes }));
+    expect(defaults.proxies?.map(({ name }) => name)).toEqual(["First", "Alias", "Other source"]);
+
+    const filtered = generateClashConfig(buildGenerateOptionsFromConfig({
+      nodeNameFilter: { enabled: true, excludeRegexes: ["^First$"] },
+    }, { nodes }));
+    expect(filtered.proxies?.map(({ name }) => name)).toEqual(["Second", "Third", "Alias", "Other source"]);
+
+    const mapped = generateClashConfig(buildGenerateOptionsFromConfig({
+      listenerPorts: { Second: 12000 },
+    }, { nodes }));
+    expect(mapped.proxies?.map(({ name }) => name)).toEqual(["First", "Second", "Third", "Alias", "Other source"]);
+    expect(mapped.listeners).toEqual([expect.objectContaining({ port: 12000, proxy: "Second" })]);
   });
 
   it("normalizes duplicate and blank proxy names before generating dependent sections", () => {

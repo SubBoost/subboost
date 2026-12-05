@@ -24,6 +24,7 @@ vi.mock("@subboost/ui/lib/utils", () => ({
 }));
 
 vi.mock("@subboost/ui/product/converter/source-type-info", () => ({
+  formNodeSourceInfo: { label: "Form", description: "Form nodes", icon: () => null },
   sourceTypeInfo: {
     url: { label: "URL", description: "URL source", icon: () => null },
     yaml: { label: "YAML", description: "YAML source", icon: () => null },
@@ -105,12 +106,19 @@ describe("source control state regressions", () => {
     for (const chip of mocks.captures.chips) {
       (chip.onClick as () => void)();
     }
-    expect(onChange.mock.calls).toEqual([["url"], ["yaml"], ["nodes"]]);
+    expect(onChange.mock.calls).toEqual([["yaml"], ["form"]]);
 
     mocks.captures.chips = [];
     render(React.createElement(SourceTypeChoices, { value: "nodes", onChange, compact: true }));
     expect(mocks.captures.groups[1]).toMatchObject({ className: "gap-0.5" });
+    expect(mocks.captures.chips.map((chip) => chip.selected)).toEqual([false, true, false]);
+    (mocks.captures.chips[1].onClick as () => void)();
+    expect(onChange.mock.calls).toEqual([["yaml"], ["form"]]);
+
+    mocks.captures.chips = [];
+    render(React.createElement(SourceTypeChoices, { value: "yaml", formNodeSource: true, locked: true, onChange }));
     expect(mocks.captures.chips.map((chip) => chip.selected)).toEqual([false, false, true]);
+    expect(mocks.captures.chips.map((chip) => chip.disabled)).toEqual([true, true, false]);
   });
 
   it("renders compact and descriptive add menus and forwards every source type", () => {
@@ -125,7 +133,7 @@ describe("source control state regressions", () => {
       expect(item.className).toContain("py-2.5");
       (item.onSelect as () => void)();
     }
-    expect(onAdd.mock.calls).toEqual([["url"], ["yaml"], ["nodes"]]);
+    expect(onAdd.mock.calls).toEqual([["url"], ["yaml"], ["form"]]);
 
     mocks.captures.buttons = [];
     mocks.captures.dropdownItems = [];

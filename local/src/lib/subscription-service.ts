@@ -5,6 +5,7 @@ import { buildProxyProvidersFromConfig } from "@subboost/core/subscription/proxy
 import type { SubscriptionResponseInfo } from "@subboost/core/subscription/subscription-response-info";
 import type { ParsedNode } from "@subboost/core/types/node";
 import {
+  buildDuplicateSubscriptionInput,
   buildManualRefreshFailureResponse,
   buildManualRefreshSuccessResponseBody,
   createResetSubscriptionAutoUpdateState,
@@ -234,6 +235,11 @@ export async function createSubscription(ownerId: string, body: unknown): Promis
     include: { autoUpdateState: true },
   });
   return formatSubscription(row);
+}
+
+export async function duplicateSubscription(ownerId: string, id: string): Promise<SubscriptionSummary | null> {
+  const source = await prisma.subscription.findFirst({ where: { id, ownerId } });
+  return source ? createSubscription(ownerId, buildDuplicateSubscriptionInput(source, readSubscriptionSecrets(source))) : null;
 }
 
 export async function updateSubscription(ownerId: string, id: string, body: unknown): Promise<SubscriptionSummary | null> {

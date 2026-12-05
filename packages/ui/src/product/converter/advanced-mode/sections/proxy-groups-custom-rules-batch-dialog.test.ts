@@ -219,7 +219,7 @@ describe("ProxyGroupsCustomRulesBatchDialog", () => {
   });
 
   it.each([
-    { format: "unknown", behavior: "domain" }, { format: "mrs", behavior: "domain" },
+    { format: "unknown", behavior: "domain" }, { format: "mrs", behavior: "classical" },
     { format: "text", behavior: "unknown" }, { behavior: "domain" },
   ])("retains the draft when detection returns invalid metadata: %j", async (metadata) => {
     mocks.rulesApi = { detectRuleSet: vi.fn().mockResolvedValue(metadata) };

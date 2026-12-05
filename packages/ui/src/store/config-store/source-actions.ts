@@ -1,6 +1,7 @@
 import type { ParsedNode, ParseResult } from "@subboost/core/types/node";
+import { EMPTY_FORM_NODE_SOURCE } from "@subboost/core/subscription/form-node-source";
 import { parseSubscription } from "@subboost/core/parser";
-import { buildNodeContentKey, buildScopedNodeIdentityKey } from "@subboost/core/node-identity";
+import { buildScopedNodeIdentityKey } from "@subboost/core/node-identity";
 import {
   detachSourceNodesFromState,
   mergeParsedSourceNodes,
@@ -23,6 +24,7 @@ import {
 import { stripImportedNodeControlFieldsFromList } from "@subboost/core/subscription/imported-node-controls";
 import { getValidDialerRelayGroupNames } from "@subboost/core/subscription/dialer-relay-group-names";
 import { reconcileNodeNameReferences } from "@subboost/core/subscription/node-name-references";
+import { getNodeOriginName, normalizeNodeOriginName } from "@subboost/core/subscription/node-source-state";
 import { tryNormalizeSubscriptionUrlInput } from "@subboost/core/subscription/url-input";
 import type { ConfigActions, SubscriptionSource } from "./definitions";
 import {
@@ -158,28 +160,20 @@ export function createSourceActions(set: SetState, get: GetState, setAndGenerate
         const sanitizedNodes = stripImportedNodeControlFieldsFromList(result.nodes);
 
         setAndGenerateConfig((state) => {
-          const normalizeOriginName = (node: ParsedNode): ParsedNode => {
-            const record = node as unknown as Record<string, unknown>;
-            const origin =
-              typeof record["_originName"] === "string" && record["_originName"].trim()
-                ? String(record["_originName"])
-                : node.name;
-            return origin === record["_originName"]
-              ? node
-              : ({ ...record, _originName: origin } as unknown as ParsedNode);
-          };
-
           const deleted = new Set(state.deletedNodeNames);
-          const existingNormalized = state.nodes.map(normalizeOriginName);
-          const existingKeys = new Set(state.nodes.map((n) => buildNodeContentKey(n)));
-          const deduped = sanitizedNodes.filter((n) => !existingKeys.has(buildNodeContentKey(n)));
+          const existingNormalized = state.nodes.map(normalizeNodeOriginName);
+          const existingKeys = new Set(
+            existingNormalized.map((node) => buildScopedNodeIdentityKey(getNodeOriginName(node), node))
+          );
+          const candidates = sanitizedNodes.map(normalizeNodeOriginName).filter((node) => {
+            const origin = getNodeOriginName(node);
+            const key = buildScopedNodeIdentityKey(origin, node);
+            if (deleted.has(origin) || existingKeys.has(key)) return false;
+            existingKeys.add(key);
+            return true;
+          });
           const usedNames = new Set(existingNormalized.map((n) => n.name));
-          const uniqueNewNodes = withUniqueNodeNames(deduped, usedNames)
-            .map(normalizeOriginName)
-            .filter((n) => {
-              const origin = String((n as unknown as Record<string, unknown>)["_originName"] ?? n.name);
-              return !deleted.has(origin);
-            });
+          const uniqueNewNodes = withUniqueNodeNames(candidates, usedNames);
 
           return {
             nodes: [...existingNormalized, ...uniqueNewNodes],
@@ -308,10 +302,13 @@ export function createSourceActions(set: SetState, get: GetState, setAndGenerate
         }
 
         // 解析内容
-        const result = prefetchedParseResult ?? parseSubscription(contentToParse);
+        const emptyForm = source.formNodeSource && currentSourceContent === EMPTY_FORM_NODE_SOURCE.trim();
+        const result = emptyForm
+          ? { nodes: [], errors: [], totalParsed: 0, totalFailed: 0 }
+          : prefetchedParseResult ?? parseSubscription(contentToParse);
         const resolvedSubscriptionUserInfo = resolveSubscriptionUserInfo(subscriptionUserInfo, result.nodes);
 
-        if (result.nodes.length === 0) {
+        if (result.nodes.length === 0 && !emptyForm) {
           const errorMsg = result.errors[0] ?? "未解析到有效节点";
           throw new Error(errorMsg);
         }

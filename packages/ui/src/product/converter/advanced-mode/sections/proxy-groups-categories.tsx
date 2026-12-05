@@ -34,6 +34,7 @@ import {
 import { ProxyGroupsCustomGroupsPanel } from "./proxy-groups-custom-groups-panel";
 import { ProxyGroupsCustomRoutingRules } from "./proxy-groups-custom-routing-rules";
 import { ProxyGroupAdvancedPanel } from "./proxy-group-advanced-panel";
+import { buildProxyGroupName, parseProxyGroupNameDraft, type ProxyGroupNameDraft } from "./proxy-group-name-editor";
 import { ProxyGroupsModuleCard } from "./proxy-groups-module-card";
 import { GroupAdvancedSettingsDialog } from "./group-advanced-settings-dialog";
 import { buildTargetRuleView } from "./proxy-group-rule-projection";
@@ -100,7 +101,7 @@ export function ProxyGroupsCategories() {
   const [editingModuleId, setEditingModuleId] = React.useState<string | null>(
     null,
   );
-  const [editingModuleName, setEditingModuleName] = React.useState("");
+  const [editingModuleName, setEditingModuleName] = React.useState<ProxyGroupNameDraft | null>(null);
   const [expandedModuleRules, setExpandedModuleRules] = React.useState<
     Set<string>
   >(new Set());
@@ -424,7 +425,7 @@ export function ProxyGroupsCategories() {
                           };
 
                           const commitRename = () => {
-                            const raw = editingModuleName.trim();
+                            const raw = buildProxyGroupName(editingModuleName);
                             const nextFull = raw
                               ? resolveProxyGroupModuleName(module, raw)
                               : module.name;
@@ -449,7 +450,7 @@ export function ProxyGroupsCategories() {
                             else setProxyGroupNameOverride(module.id, raw);
 
                             setEditingModuleId(null);
-                            setEditingModuleName("");
+                            setEditingModuleName(null);
                           };
 
                           const handleToggleEnabled = async () => {
@@ -495,11 +496,11 @@ export function ProxyGroupsCategories() {
                               onChangeEditingName={setEditingModuleName}
                               onStartEditing={() => {
                                 setEditingModuleId(module.id);
-                                setEditingModuleName(display.full);
+                                setEditingModuleName(parseProxyGroupNameDraft(display.full, module.emoji));
                               }}
                               onCancelEditing={() => {
                                 setEditingModuleId(null);
-                                setEditingModuleName("");
+                                setEditingModuleName(null);
                               }}
                               onCommitEditing={commitRename}
                               onHide={handleHideModule}

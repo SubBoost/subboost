@@ -35,7 +35,6 @@ describe("config store definitions", () => {
     expect(initialState.sources).toEqual([
       { id: "1", type: "url", content: "" },
       { id: "2", type: "yaml", content: "" },
-      { id: "3", type: "nodes", content: "" },
     ]);
     expect(initialState.template).toBe("minimal");
     expect(initialState.enabledProxyGroups).toBe(TEMPLATES.minimal.groups);
