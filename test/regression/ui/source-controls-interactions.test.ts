@@ -102,18 +102,23 @@ describe("source control state regressions", () => {
       label: "导入源类型",
       className: "gap-1",
     });
-    expect(mocks.captures.chips.map((chip) => chip.selected)).toEqual([true, false]);
+    expect(mocks.captures.chips.map((chip) => chip.selected)).toEqual([true, false, false]);
     for (const chip of mocks.captures.chips) {
       (chip.onClick as () => void)();
     }
-    expect(onChange.mock.calls).toEqual([["yaml"]]);
+    expect(onChange.mock.calls).toEqual([["yaml"], ["form"]]);
 
     mocks.captures.chips = [];
     render(React.createElement(SourceTypeChoices, { value: "nodes", onChange, compact: true }));
     expect(mocks.captures.groups[1]).toMatchObject({ className: "gap-0.5" });
-    expect(mocks.captures.chips.map((chip) => chip.selected)).toEqual([false, true]);
+    expect(mocks.captures.chips.map((chip) => chip.selected)).toEqual([false, true, false]);
     (mocks.captures.chips[1].onClick as () => void)();
-    expect(onChange.mock.calls).toEqual([["yaml"]]);
+    expect(onChange.mock.calls).toEqual([["yaml"], ["form"]]);
+
+    mocks.captures.chips = [];
+    render(React.createElement(SourceTypeChoices, { value: "yaml", formNodeSource: true, locked: true, onChange }));
+    expect(mocks.captures.chips.map((chip) => chip.selected)).toEqual([false, false, true]);
+    expect(mocks.captures.chips.map((chip) => chip.disabled)).toEqual([true, true, false]);
   });
 
   it("renders compact and descriptive add menus and forwards every source type", () => {

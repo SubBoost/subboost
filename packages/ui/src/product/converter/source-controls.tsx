@@ -21,29 +21,34 @@ import { getSubscriptionUserInfoDisplay } from "@subboost/ui/product/subscriptio
 import type { SourceType, SubscriptionSource } from "@subboost/ui/store/config-store";
 import { formNodeSourceInfo, sourceTypeInfo } from "./source-type-info";
 
-const sourceTypes = ["url", "yaml"] as const;
-const addSourceTypes = [...sourceTypes, "form"] as const;
-export type AddSourceType = (typeof addSourceTypes)[number];
+const sourceTypes = ["url", "yaml", "form"] as const;
+export type AddSourceType = (typeof sourceTypes)[number];
 
 export function SourceTypeChoices({
   value,
+  formNodeSource = false,
+  locked = false,
   onChange,
   compact = false,
 }: {
   value: SourceType;
-  onChange: (type: SourceType) => void;
+  formNodeSource?: boolean;
+  /** A form node source keeps its kind while it still has nodes. */
+  locked?: boolean;
+  onChange: (type: AddSourceType) => void;
   compact?: boolean;
 }) {
-  const selectedType = value === "nodes" ? "yaml" : value;
+  const selectedType: AddSourceType = value === "url" ? "url" : formNodeSource ? "form" : "yaml";
   return (
     <ChoiceGroup label="导入源类型" className={compact ? "gap-0.5" : "gap-1"}>
       {sourceTypes.map((type) => {
-        const info = sourceTypeInfo[type];
+        const info = type === "form" ? formNodeSourceInfo : sourceTypeInfo[type];
         const Icon = info.icon;
         return (
           <ChoiceChip
             key={type}
             selected={selectedType === type}
+            disabled={locked && selectedType !== type}
             onClick={() => selectedType !== type && onChange(type)}
             title={info.label}
             label={
@@ -140,7 +145,7 @@ export function AddSourceMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)] border-ink/10 bg-surface-raised text-fg">
-        {addSourceTypes.map((type) => {
+        {sourceTypes.map((type) => {
           const info = type === "form" ? formNodeSourceInfo : sourceTypeInfo[type];
           const Icon = info.icon;
           return (

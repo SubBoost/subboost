@@ -6,7 +6,7 @@ import { normalizeSubscriptionImportErrorInfo } from "@subboost/core/subscriptio
 import { EMPTY_FORM_NODE_SOURCE } from "@subboost/core/subscription/form-node-source";
 import type { AddSourceType } from "./source-controls";
 import type { ParsedNode } from "@subboost/core/types/node";
-import { getNodeSourceIds, useConfigStore, type SourceType, type SubscriptionSource } from "@subboost/ui/store/config-store";
+import { getNodeSourceIds, useConfigStore, type SubscriptionSource } from "@subboost/ui/store/config-store";
 import { useUserStore } from "@subboost/ui/store/user-store";
 import { toast } from "@subboost/ui/components/ui/toaster";
 import { useProductInteractionAdapter, type ProductInteractionResult } from "@subboost/ui/product/interactions";
@@ -247,10 +247,11 @@ export function useSubscriptionSourcesController({ mode }: Options) {
   );
 
   const updateSourceType = React.useCallback(
-    (id: string, type: SourceType) => {
+    (id: string, kind: AddSourceType) => {
       const current = sources.find((source) => source.id === id);
-      if (!current || current.type === type) return;
-      if (!ensureSourceQuota(type === "url" ? "url" : "yaml")) return;
+      if (!current || sourceKind(current) === kind) return;
+      if (!ensureSourceQuota(kind)) return;
+      const type = kind === "form" ? "yaml" : kind;
 
       setSources(
         sources.map((source) => {
@@ -259,7 +260,8 @@ export function useSubscriptionSourcesController({ mode }: Options) {
           return markSourceAsPendingImport({
             ...source,
             type,
-            content: "",
+            content: kind === "form" ? EMPTY_FORM_NODE_SOURCE : "",
+            formNodeSource: kind === "form" ? true : undefined,
             useProxyProviders: type === "url" ? Boolean(source.useProxyProviders) : undefined,
             userinfoUrl: type === "url" ? source.userinfoUrl : undefined,
             userinfoUserAgent: type === "url" ? source.userinfoUserAgent : undefined,
@@ -269,8 +271,9 @@ export function useSubscriptionSourcesController({ mode }: Options) {
           });
         })
       );
+      if (kind === "form") void parseSingleSource(id);
     },
-    [ensureSourceQuota, setSources, sources]
+    [ensureSourceQuota, parseSingleSource, setSources, sources]
   );
 
   const handleImportSource = React.useCallback(
