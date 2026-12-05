@@ -8,7 +8,6 @@ import { Button } from "@subboost/ui/components/ui/button";
 import { IconButton } from "@subboost/ui/components/ui/icon-button";
 import { cn } from "@subboost/ui/lib/utils";
 import { FormNodeDialog } from "./form-node-dialog";
-import { dashedSourceButtonClass } from "./source-controls";
 
 export function FormNodeSourceList({
   nodes,
@@ -24,9 +23,9 @@ export function FormNodeSourceList({
   const [editing, setEditing] = useState<number | "new" | null>(null);
 
   return (
-    <div className="space-y-1.5">
+    <div className="rounded-lg border border-ink/10 bg-ink/5">
       {nodes.length > 0 && (
-        <ul className="custom-scrollbar max-h-40 divide-y divide-ink/10 overflow-y-auto rounded-lg border border-ink/10 bg-ink/5">
+        <ul className="custom-scrollbar max-h-40 divide-y divide-ink/10 overflow-y-auto border-b border-ink/10">
           {nodes.map((node, index) => (
             <li key={index} className="flex items-center gap-2 px-2 py-1">
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
@@ -47,8 +46,8 @@ export function FormNodeSourceList({
           ))}
         </ul>
       )}
-      <Button type="button" variant="outline" size="sm"
-        className={cn(dashedSourceButtonClass, compact ? "h-7" : "h-8")}
+      <Button type="button" variant="ghost" size="sm"
+        className={cn("w-full text-xs text-fg-50 hover:text-fg-70", nodes.length > 0 && "rounded-t-none", compact ? "h-7" : "h-8")}
         onClick={() => setEditing("new")}>
         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         添加节点
