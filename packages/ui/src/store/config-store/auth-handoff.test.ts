@@ -90,6 +90,16 @@ describe("auth config handoff", () => {
     delete (globalThis as any).window;
   });
 
+  it("keeps form and legacy text sources during login handoff", () => {
+    installStorage(createStorage());
+    const sources = [
+      { id: "form", type: "yaml", content: "proxies: []", formNodeSource: true },
+      { id: "legacy", type: "nodes", content: "ss://node" },
+    ];
+    captureAuthConfigHandoff(meaningfulState({ sources }));
+    expect(consumeAuthConfigHandoff()?.sources).toEqual(sources);
+  });
+
   it("does nothing when session storage is unavailable", () => {
     expect(hasAuthConfigHandoff()).toBe(false);
     expect(consumeAuthConfigHandoff()).toBeNull();

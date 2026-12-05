@@ -8,8 +8,8 @@ describe("advanced mode sourceTypeInfo", () => {
       label: "订阅链接",
       placeholder: "https://example.com/sub?token=xxx",
     });
-    expect(sourceTypeInfo.yaml.placeholder).toContain("proxies:");
-    expect(sourceTypeInfo.nodes.placeholder).toContain("hysteria2://");
+    expect(sourceTypeInfo.yaml.label).toBe("粘贴节点");
+    expect(sourceTypeInfo.nodes).toBe(sourceTypeInfo.yaml);
     expect(sourceTypeInfo.url.icon).toBeTruthy();
     expect(sourceTypeInfo.yaml.icon).toBeTruthy();
     expect(sourceTypeInfo.nodes.icon).toBeTruthy();

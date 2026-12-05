@@ -1,4 +1,5 @@
 import type { ParsedNode, ParseResult } from "@subboost/core/types/node";
+import { EMPTY_FORM_NODE_SOURCE } from "@subboost/core/subscription/form-node-source";
 import { parseSubscription } from "@subboost/core/parser";
 import { buildScopedNodeIdentityKey } from "@subboost/core/node-identity";
 import {
@@ -301,10 +302,13 @@ export function createSourceActions(set: SetState, get: GetState, setAndGenerate
         }
 
         // 解析内容
-        const result = prefetchedParseResult ?? parseSubscription(contentToParse);
+        const emptyForm = source.formNodeSource && currentSourceContent === EMPTY_FORM_NODE_SOURCE.trim();
+        const result = emptyForm
+          ? { nodes: [], errors: [], totalParsed: 0, totalFailed: 0 }
+          : prefetchedParseResult ?? parseSubscription(contentToParse);
         const resolvedSubscriptionUserInfo = resolveSubscriptionUserInfo(subscriptionUserInfo, result.nodes);
 
-        if (result.nodes.length === 0) {
+        if (result.nodes.length === 0 && !emptyForm) {
           const errorMsg = result.errors[0] ?? "未解析到有效节点";
           throw new Error(errorMsg);
         }

@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 
-vi.mock("lucide-react", () => ({
+vi.mock("lucide-react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("lucide-react")>(),
   Plus: () => React.createElement("span", null, "plus-icon"),
   RotateCcw: () => React.createElement("span", null, "restore-icon"),
   X: () => React.createElement("span", null, "x-icon"),
@@ -247,8 +248,8 @@ describe("ProxyGroupAdvancedPanel", () => {
     );
 
     expect(html).toContain("#1 订阅链接");
-    expect(html).toContain("#2 YAML 配置");
-    expect(html).toContain("#3 节点链接");
+    expect(html).toContain("#2 粘贴节点");
+    expect(html).toContain("#3 粘贴节点");
     expect(html).toContain("暂无已启用成员");
   });
 

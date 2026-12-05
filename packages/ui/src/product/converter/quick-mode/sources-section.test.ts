@@ -79,7 +79,8 @@ vi.mock("@radix-ui/react-popover", () => ({
   Content: (props: any) => props.children,
   Arrow: () => null,
 }));
-vi.mock("lucide-react", () => ({
+vi.mock("lucide-react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("lucide-react")>(),
   AlertCircle: () => null,
   Check: () => null,
   ChevronDown: () => null,
@@ -198,7 +199,7 @@ vi.mock("./constants", () => ({
       placeholder: "https://example.com/sub",
       icon: () => null,
     },
-    text: {
+    yaml: {
       label: "Text",
       description: "Text source",
       placeholder: "ss://node",
@@ -225,7 +226,7 @@ const urlSource = {
 
 const textSource = {
   id: "s2",
-  type: "text",
+  type: "yaml",
   content: "ss://node",
   error: "parse failed",
   parsed: false,
@@ -289,6 +290,15 @@ describe("quick mode SourcesSection", () => {
     expect(mocks.captures.editor).toEqual(expect.objectContaining({ source: urlSource }));
     expect(mocks.captures.addSourceMenus[0]).toEqual(expect.objectContaining({ open: true }));
     expect(mocks.captures.sourceTypeChoices).toHaveLength(2);
+  });
+
+  it("shows a form source without a type switch or text input", () => {
+    mocks.store.sources = [{ id: "form", type: "yaml", content: "proxies: []", formNodeSource: true }];
+    const { html } = renderSection();
+    expect(html).toContain("表单节点");
+    expect(html).toContain("0 节点");
+    expect(mocks.captures.sourceTypeChoices).toHaveLength(0);
+    expect(mocks.captures.textareas).toHaveLength(0);
   });
 
   it("updates source content and metadata through the shared editor contract", () => {
@@ -390,7 +400,7 @@ describe("quick mode SourcesSection", () => {
 
     expect(mocks.store.parseSingleSource).toHaveBeenCalledWith("s2");
     expect(mocks.interactions.sourceImported).toHaveBeenCalledWith(
-      expect.objectContaining({ sourceType: "text", result: "runtimeError", nodeCount: 0 })
+      expect.objectContaining({ sourceType: "yaml", result: "runtimeError", nodeCount: 0 })
     );
 
     mocks.interactions.sourceImported.mockClear();
@@ -432,11 +442,11 @@ describe("quick mode SourcesSection", () => {
     expect(mocks.store.setSources).toHaveBeenCalledWith([textSource]);
 
     renderSection();
-    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "url").onChange("text");
+    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "url").onChange("yaml");
     expect(mocks.markSourceAsPendingImport).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "s1",
-        type: "text",
+        type: "yaml",
         content: "",
         useProxyProviders: undefined,
         userinfoUrl: undefined,
@@ -451,14 +461,14 @@ describe("quick mode SourcesSection", () => {
     renderSection({ 0: true });
     mocks.captures.addSourceMenus[0].onAdd("url");
     expect(mocks.toast).toHaveBeenCalledWith({
-      title: "每种导入方式最多 1 个",
+      title: "这种导入方式最多 1 个",
       variant: "warning",
     });
 
     renderSection();
-    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "url").onChange("text");
+    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "url").onChange("yaml");
     expect(mocks.toast).toHaveBeenCalledWith({
-      title: "每种导入方式最多 1 个",
+      title: "这种导入方式最多 1 个",
       variant: "warning",
     });
 
@@ -471,7 +481,7 @@ describe("quick mode SourcesSection", () => {
     renderSection({ 0: true });
     mocks.captures.addSourceMenus[0].onAdd("url");
     expect(mocks.toast).toHaveBeenCalledWith({
-      title: "未登录用户每种导入方式最多 2 个（登录后可提升）",
+      title: "未登录用户这种导入方式最多 2 个（登录后可提升）",
       variant: "warning",
     });
   });
@@ -505,7 +515,7 @@ describe("quick mode SourcesSection", () => {
     mocks.store.setSources.mockClear();
     mocks.store.sources = [textSource];
     renderSection();
-    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "text").onChange("url");
+    mocks.captures.sourceTypeChoices.find((props: any) => props.value === "yaml").onChange("url");
 
     expect(mocks.markSourceAsPendingImport).toHaveBeenCalledWith(
       expect.objectContaining({

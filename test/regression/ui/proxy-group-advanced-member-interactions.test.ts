@@ -45,7 +45,8 @@ vi.mock("react/jsx-runtime", async (importOriginal) => {
   };
 });
 
-vi.mock("lucide-react", () => ({ Plus: () => null, X: () => null }));
+vi.mock("lucide-react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("lucide-react")>(), Plus: () => null, X: () => null }));
 vi.mock("@subboost/ui/components/ui/badge", () => ({ Badge: (props: any) => React.createElement("span", null, props.children) }));
 vi.mock("@subboost/ui/components/ui/button", () => ({ Button: (props: any) => React.createElement("button", null, props.children) }));
 vi.mock("@subboost/ui/components/ui/choice-group", () => ({

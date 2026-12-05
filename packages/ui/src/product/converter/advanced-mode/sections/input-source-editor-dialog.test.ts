@@ -19,7 +19,8 @@ vi.mock("@radix-ui/react-popover", () => ({
   Root: (props: any) => React.createElement("div", null, props.children),
   Trigger: (props: any) => React.createElement("div", null, props.children),
 }));
-vi.mock("lucide-react", () => ({
+vi.mock("lucide-react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("lucide-react")>(),
   CircleHelp: () => React.createElement("span", null, "circle-help-icon"),
   FileCode: () => React.createElement("span", null, "file-code-icon"),
   HelpCircle: () => React.createElement("span", null, "help-icon"),
@@ -67,8 +68,8 @@ vi.mock("@subboost/core/node-name-template", () => ({
 vi.mock("../constants", () => ({
   sourceTypeInfo: {
     url: { label: "订阅链接", placeholder: "https://example.com/sub" },
-    yaml: { label: "YAML 配置", placeholder: "proxies:" },
-    nodes: { label: "节点链接", placeholder: "ss://node" },
+    yaml: { label: "粘贴节点", placeholder: "proxies:" },
+    nodes: { label: "粘贴节点", placeholder: "ss://node" },
   },
 }));
 
@@ -147,11 +148,13 @@ describe("InputSourceEditorDialog", () => {
 
   it("edits yaml and node text sources with a textarea", () => {
     const yaml = renderDialog({
-      source: { id: "source-yaml", type: "yaml", content: "proxies: []" } as any,
+      source: { id: "source-yaml", type: "yaml", content: "proxies:\n  - {name: Tailnet, type: tailscale}" } as any,
       previewName: "Node",
     });
 
-    expect(yaml.html).toContain("高级编辑：YAML 配置");
+    expect(yaml.html).toContain("高级编辑：粘贴节点");
+    expect(mocks.textareas[0].value).toContain("type: tailscale");
+    expect(yaml.html).not.toContain("auth-key");
     mocks.textareas[0].onChange({ target: { value: "proxy-groups: []" } });
     expect(yaml.handlers.onUpdateContent).toHaveBeenCalledWith("source-yaml", "proxy-groups: []");
 
@@ -159,7 +162,7 @@ describe("InputSourceEditorDialog", () => {
       source: { id: "source-nodes", type: "nodes", content: "ss://node" } as any,
       previewName: "Node",
     });
-    expect(nodes.html).toContain("高级编辑：节点链接");
+    expect(nodes.html).toContain("高级编辑：粘贴节点");
     mocks.textareas[0].onChange({ target: { value: "ss://next" } });
     expect(nodes.handlers.onUpdateContent).toHaveBeenCalledWith("source-nodes", "ss://next");
   });

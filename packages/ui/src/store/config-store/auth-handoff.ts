@@ -62,6 +62,7 @@ function sourceArray(value: unknown): SubscriptionSource[] | undefined {
     sources.push({
       id: item.id,
       type: item.type,
+      ...(item.type === "yaml" && item.formNodeSource === true ? { formNodeSource: true } : {}),
       content: item.content,
       ...(typeof item.name === "string" ? { name: item.name } : {}),
       ...(typeof item.lastParsedContent === "string" ? { lastParsedContent: item.lastParsedContent } : {}),

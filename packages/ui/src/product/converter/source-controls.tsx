@@ -19,9 +19,13 @@ import {
 import { cn } from "@subboost/ui/lib/utils";
 import { getSubscriptionUserInfoDisplay } from "@subboost/ui/product/subscription/subscription-userinfo-display";
 import type { SourceType, SubscriptionSource } from "@subboost/ui/store/config-store";
-import { sourceTypeInfo } from "./source-type-info";
+import { formNodeSourceInfo, sourceTypeInfo } from "./source-type-info";
 
-const sourceTypes = Object.keys(sourceTypeInfo) as SourceType[];
+const sourceTypes = ["url", "yaml"] as const;
+const addSourceTypes = [...sourceTypes, "form"] as const;
+export type AddSourceType = (typeof addSourceTypes)[number];
+
+export const dashedSourceButtonClass = "w-full border-dashed border-ink/20 text-xs text-fg-50 hover:border-ink/30 hover:text-fg-70";
 
 export function SourceTypeChoices({
   value,
@@ -32,6 +36,7 @@ export function SourceTypeChoices({
   onChange: (type: SourceType) => void;
   compact?: boolean;
 }) {
+  const selectedType = value === "nodes" ? "yaml" : value;
   return (
     <ChoiceGroup label="导入源类型" className={compact ? "gap-0.5" : "gap-1"}>
       {sourceTypes.map((type) => {
@@ -40,8 +45,8 @@ export function SourceTypeChoices({
         return (
           <ChoiceChip
             key={type}
-            selected={value === type}
-            onClick={() => onChange(type)}
+            selected={selectedType === type}
+            onClick={() => selectedType !== type && onChange(type)}
             title={info.label}
             label={
               <>
@@ -51,7 +56,7 @@ export function SourceTypeChoices({
             }
             className={cn(
               "min-h-0 rounded border-0 p-1",
-              value === type
+              selectedType === type
                 ? "bg-indigo-500/20 text-indigo-400"
                 : "bg-transparent text-fg-30 hover:bg-ink/5 hover:text-fg-50"
             )}
@@ -118,7 +123,7 @@ export function AddSourceMenu({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onAdd: (type: SourceType) => void;
+  onAdd: (type: AddSourceType) => void;
   compact?: boolean;
 }) {
   return (
@@ -128,7 +133,7 @@ export function AddSourceMenu({
           variant="outline"
           size="sm"
           className={cn(
-            "w-full border-dashed border-ink/20 text-xs text-fg-50 hover:border-ink/30 hover:text-fg-70",
+            dashedSourceButtonClass,
             compact ? "h-7" : "h-8"
           )}
         >
@@ -137,8 +142,8 @@ export function AddSourceMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)] border-ink/10 bg-surface-raised text-fg">
-        {sourceTypes.map((type) => {
-          const info = sourceTypeInfo[type];
+        {addSourceTypes.map((type) => {
+          const info = type === "form" ? formNodeSourceInfo : sourceTypeInfo[type];
           const Icon = info.icon;
           return (
             <DropdownMenuItem
