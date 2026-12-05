@@ -222,7 +222,10 @@ export function ProxyGroupNameEditor({
         className="h-7 min-w-0 flex-1 text-xs"
         placeholder={namePlaceholder}
         autoFocus={autoFocus}
-        onKeyDown={onKeyDown}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+          onKeyDown?.(event);
+        }}
       />
     </div>
   );

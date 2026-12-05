@@ -400,10 +400,10 @@ describe("public advanced UI extra branch coverage", () => {
     ).toBe(false);
     expect(setters[0]).not.toHaveBeenCalled();
 
-    mocks.captures.inputs.find((input: any) => input.placeholder === "中转组名称").onKeyDown({ key: "Enter" });
+    mocks.captures.inputs.find((input: any) => input.placeholder === "中转组名称").onKeyDown({ key: "Enter", nativeEvent: {} });
     expect(mocks.store.updateDialerProxyGroup).not.toHaveBeenCalled();
 
-    mocks.captures.inputs.find((input: any) => input.placeholder === "自定义名称").onKeyDown({ key: "Enter" });
+    mocks.captures.inputs.find((input: any) => input.placeholder === "自定义名称").onKeyDown({ key: "Enter", nativeEvent: {} });
     expect(mocks.store.addDialerProxyGroup).not.toHaveBeenCalled();
 
     mocks.captures.switches[0].onCheckedChange(true);
@@ -438,7 +438,7 @@ describe("public advanced UI extra branch coverage", () => {
     mocks.captures.dropdownMenus.find((menu: any) => menu.open === true).onOpenChange(false);
     expect(setters[1]).toHaveBeenCalledWith(false);
 
-    mocks.captures.inputs.find((input: any) => input.placeholder === "自定义名称").onKeyDown({ key: "Enter" });
+    mocks.captures.inputs.find((input: any) => input.placeholder === "自定义名称").onKeyDown({ key: "Enter", nativeEvent: {} });
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
       title: "代理组名称已存在，请换一个名称。",
       variant: "warning",
