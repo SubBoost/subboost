@@ -10,6 +10,7 @@ export type SavedSourceType = "url" | "yaml" | "nodes";
 export type SavedSource = {
   id: string;
   type: SavedSourceType;
+  formNodeSource?: true;
   content: string;
   useProxyProviders?: boolean;
   userinfoUrl?: string;
@@ -89,6 +90,7 @@ export function normalizeSavedSourcesForPersistence(
     return {
       id: nextId(preferredId),
       type,
+      ...(type === "yaml" && record.formNodeSource === true ? { formNodeSource: true as const } : {}),
       content: type === "url" ? normalizeUrlContent(content) : content,
       ...(type === "url" && record.useProxyProviders === true ? { useProxyProviders: true } : {}),
       ...(type === "url" && userinfoUrl ? { userinfoUrl: normalizeUrlContent(userinfoUrl) } : {}),

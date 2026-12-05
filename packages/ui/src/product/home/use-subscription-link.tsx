@@ -351,6 +351,7 @@ export function useSubscriptionLink({
                 return {
                   id: s.id,
                   type: s.type,
+                  ...(s.formNodeSource ? { formNodeSource: true } : {}),
                   content:
                     s.type === "url"
                       ? (tryNormalizeSubscriptionUrlInput(s.content) ?? s.content.trim())

@@ -62,6 +62,7 @@ export const PRESET_RELAY_NAMES = [
 export type SourceType = "url" | "yaml" | "nodes";
 
 export interface SubscriptionSource {
+  formNodeSource?: true;
   id: string;
   type: SourceType;
   content: string;

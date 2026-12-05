@@ -204,6 +204,7 @@ export function useEditingSubscriptionLoader({
                 id: typeof id === "string" && id.trim() ? id.trim() : undefined,
                 type: t as "url" | "yaml" | "nodes",
                 content: normalizedContent,
+                formNodeSource: t === "yaml" && (item as any).formNodeSource === true,
                 lastParsedContent:
                   typeof lastParsedContent === "string" && lastParsedContent.trim()
                     ? (
@@ -232,6 +233,7 @@ export function useEditingSubscriptionLoader({
               id?: string;
               type: "url" | "yaml" | "nodes";
               content: string;
+              formNodeSource: boolean;
               lastParsedContent?: string;
               tag?: string;
               nameTemplate?: string;
@@ -297,6 +299,7 @@ export function useEditingSubscriptionLoader({
             return {
               id: finalId,
               type: s.type,
+              ...(s.formNodeSource ? { formNodeSource: true } : {}),
               content: s.type === "url" ? (tryNormalizeSubscriptionUrlInput(s.content) ?? s.content.trim()) : s.content,
               ...(lastParsedContent ? { lastParsedContent } : {}),
               ...(typeof s.tag === "string" && s.tag.trim() ? { tag: s.tag.trim() } : {}),
