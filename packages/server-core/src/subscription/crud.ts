@@ -64,6 +64,25 @@ export function normalizeSubscriptionName(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+export const MAX_SUBSCRIPTION_NAME_LENGTH = 100;
+
+export function buildDuplicateSubscriptionInput(
+  source: { name: string; autoUpdateInterval: number | null },
+  secrets: SubscriptionSecretsData
+) {
+  const suffix = " 副本";
+  const name = source.name.slice(0, MAX_SUBSCRIPTION_NAME_LENGTH - suffix.length)
+    .replace(/[\uD800-\uDBFF]$/u, "").trimEnd();
+  return {
+    name: name + suffix,
+    urls: secrets.urls,
+    nodes: secrets.nodes,
+    config: secrets.config,
+    subscriptionInfo: secrets.subscriptionInfo,
+    autoUpdateInterval: source.autoUpdateInterval,
+  };
+}
+
 export function normalizeSubscriptionUrlList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value

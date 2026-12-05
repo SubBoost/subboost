@@ -61,6 +61,7 @@ export type DashboardSurfaceAdapter = {
   editSubscriptionHref?: (subscription: Subscription) => string;
   fetchSubscriptions: () => Promise<Subscription[]>;
   deleteSubscription: (id: string) => Promise<void>;
+  duplicateSubscription: (id: string) => Promise<Subscription>;
   refreshSubscription: (id: string) => Promise<RefreshSubscriptionResponse>;
   updateSubscriptionSettings: (id: string, payload: UpdateSettingsPayload) => Promise<void>;
   resetSubscriptionLink?: (id: string, token: string) => Promise<SubscriptionLink>;
@@ -336,6 +337,18 @@ export function SubscriptionDashboardSurface({ adapter }: Props) {
     }
   };
 
+  const duplicateSubscription = async () => {
+    if (!settingsSub) return;
+    try {
+      const subscription = await adapter.duplicateSubscription(settingsSub.id);
+      setSubscriptions((items) => [subscription, ...items]);
+      setSettingsOpen(false);
+      toast({ title: "订阅已复制" });
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : "复制失败", variant: "destructive" });
+    }
+  };
+
   if (userLoading) return <DashboardSkeleton />;
   if (!user) return <LoginPrompt loginHref={adapter.loginHref ?? "/login"} />;
 
@@ -425,6 +438,7 @@ export function SubscriptionDashboardSurface({ adapter }: Props) {
         savingSettings={savingSettings}
         onSave={saveSubscriptionSettings}
         onResetLink={adapter.resetSubscriptionLink ? resetSubscriptionLink : undefined}
+        onDuplicate={duplicateSubscription}
         resettingLink={resettingLink}
         userIsAdmin={user?.isAdmin === true}
         autoUpdatePolicy={autoUpdatePolicy}

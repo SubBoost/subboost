@@ -4,6 +4,7 @@ import {
   type DashboardSurfaceAdapter,
 } from "@subboost/ui/dashboard/subscription-dashboard-surface";
 import { readJsonResponse } from "@subboost/ui/product/client-response";
+import { duplicateSubscription } from "@subboost/ui/dashboard/duplicate-subscription";
 import type { RefreshSubscriptionResponse, Subscription, SubscriptionLink } from "@subboost/ui/dashboard/dashboard-types";
 import { LOCAL_AUTO_UPDATE_POLICY } from "@local/lib/auto-update-policy";
 
@@ -33,6 +34,7 @@ const localDashboardAdapter: DashboardSurfaceAdapter = {
     const response = await fetch(`/api/subscriptions/${encodeURIComponent(id)}`, { method: "DELETE" });
     await readJsonResponse<{ error?: string }>(response, "删除失败");
   },
+  duplicateSubscription: (id) => duplicateSubscription("/api/subscriptions", id),
   refreshSubscription: async (id) => {
     const response = await fetch(`/api/subscriptions/${encodeURIComponent(id)}/refresh`, {
       method: "POST",

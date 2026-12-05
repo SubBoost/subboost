@@ -104,6 +104,7 @@ const baseProps = {
   setAutoUpdateHours: vi.fn(),
   savingSettings: false,
   onSave: vi.fn(),
+  onDuplicate: vi.fn(),
   userIsAdmin: false,
 };
 
@@ -129,8 +130,8 @@ describe("SubscriptionSettingsDialog", () => {
     captures.inputs[0].onChange({ target: { value: "Renamed" } });
     captures.switches[0].onCheckedChange(false);
     captures.switches[1].onCheckedChange(true);
-    captures.buttons[0].onClick();
-    captures.buttons[1].onClick();
+    captures.buttons.find((button) => button.children === "取消").onClick();
+    captures.buttons.find((button) => button.children === "保存").onClick();
 
     expect(baseProps.setSettingsName).toHaveBeenCalledWith("Renamed");
     expect(baseProps.setSmartNodeMatchingEnabled).toHaveBeenCalledWith(false);
@@ -188,7 +189,8 @@ describe("SubscriptionSettingsDialog", () => {
     const html = renderToStaticMarkup(React.createElement(SubscriptionSettingsDialog, {
       ...baseProps, onResetLink, resettingLink,
     }));
-    expect(html).toContain(resettingLink ? "重置中..." : "重置订阅链接");
+    expect(html).toContain(resettingLink ? "重置中..." : "重置订阅");
+    expect(captures.buttons[1]).toMatchObject({ children: "复制订阅", variant: "outline" });
     expect(captures.buttons.every((button) => button.disabled === resettingLink)).toBe(true);
     expect(captures.inputs.every((input) => input.disabled === resettingLink)).toBe(true);
     captures.dialogs[0].onOpenChange(false);
@@ -196,6 +198,8 @@ describe("SubscriptionSettingsDialog", () => {
     if (!resettingLink) {
       captures.buttons[0].onClick();
       expect(onResetLink).toHaveBeenCalledOnce();
+      captures.buttons[1].onClick();
+      expect(baseProps.onDuplicate).toHaveBeenCalledOnce();
     }
   });
 
