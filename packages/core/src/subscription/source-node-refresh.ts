@@ -1,6 +1,7 @@
 import { formatNodeNameFromTemplate } from "../node-name-template";
 import { buildNodeContentKey, buildScopedNodeIdentityKey } from "../node-identity";
 import { stripImportedNodeControlFields } from "./imported-node-controls";
+import { isSubscriptionInfoNodeName } from "./info-node-name";
 import {
   getNodeOriginName,
   getNodeSourceIds,
@@ -161,6 +162,7 @@ export function mergeParsedSourceNodes(
   const freshKeyWithoutServerToOriginName = new Map<string, string | null>();
   const freshKeyWithoutServerPortToOriginName = new Map<string, string | null>();
   const freshKeyWithoutAddressToOriginName = new Map<string, string | null>();
+  let hasSplitConnections = false;
 
   for (const rawNode of parsedNodes) {
     const node = normalizeNodeOriginName(rawNode);
@@ -177,7 +179,9 @@ export function mergeParsedSourceNodes(
     const list = freshByOrigin.get(origin) ?? [];
     list.push(node);
     freshByOrigin.set(origin, list);
-    mergeUnique(freshKeyToOriginName, buildNodeContentKey(node), origin);
+    const contentKey = buildNodeContentKey(node);
+    mergeUnique(freshKeyToOriginName, contentKey, origin);
+    hasSplitConnections ||= freshKeyToOriginName.get(contentKey) === null;
     mergeUnique(freshKeyWithoutServerToOriginName, buildNodeContentKey(node, { ignoreServer: true }), origin);
     mergeUnique(
       freshKeyWithoutServerPortToOriginName,
@@ -194,6 +198,35 @@ export function mergeParsedSourceNodes(
       }),
       origin
     );
+  }
+
+  const connectionSplitOrigins = new Map<string, string>();
+  const reservedSplitOrigins = new Set<string>();
+  if (hasSplitConnections && smartNodeMatchingEnabled && !treatAsNewSource) {
+    const storedByContent = new Map<string, ParsedNode | null>();
+    const storedOrigins = new Set<string>();
+    for (const node of stateNodes) {
+      const sourceIds = getNodeSourceIds(node);
+      if (sourceIds.length > 0 && !sourceIds.includes(sourceId)) continue;
+      storedOrigins.add(originOf(node));
+      storedOrigins.add(node.name.trim());
+      const key = buildNodeContentKey(node);
+      storedByContent.set(key, storedByContent.has(key) || sourceIds.length !== 1 ? null : node);
+    }
+
+    for (const node of freshOrdered) {
+      const key = buildNodeContentKey(node);
+      // Older imports kept one name per connection. Migrate that one binding
+      // to the first free origin only when the connection matches exactly.
+      if (freshKeyToOriginName.get(key) !== null || connectionSplitOrigins.has(key)) continue;
+      const stored = storedByContent.get(key);
+      const origin = originOf(node);
+      if (!stored || freshOriginNames.has(originOf(stored)) || freshOriginNames.has(stored.name.trim())) continue;
+      if (isSubscriptionInfoNodeName(origin) || isSubscriptionInfoNodeName(originOf(stored))) continue;
+      if (storedOrigins.has(origin) || freshByOrigin.get(origin)?.length !== 1) continue;
+      connectionSplitOrigins.set(key, origin);
+      reservedSplitOrigins.add(origin);
+    }
   }
 
   const resolve = (value: string | null | undefined) =>
@@ -240,7 +273,7 @@ export function mergeParsedSourceNodes(
 
   const resolveOriginName = (
     node: ParsedNode,
-    options: { allowDisplayNameFallback: boolean }
+    options: { allowDisplayNameFallback: boolean; sourceLinked?: boolean }
   ): string | null => {
     const record = node as unknown as Record<string, unknown>;
     const originRaw =
@@ -248,9 +281,13 @@ export function mergeParsedSourceNodes(
         ? String(record[ORIGIN_NAME_KEY]).trim()
         : "";
 
-    const inferred = inferMatchingOriginName(node);
     if (originRaw && freshOriginNames.has(originRaw)) return originRaw;
-    if (inferred) return inferred;
+    const splitOrigin = options.sourceLinked && connectionSplitOrigins.size > 0
+      ? connectionSplitOrigins.get(buildNodeContentKey(node))
+      : undefined;
+    if (splitOrigin) return splitOrigin;
+    const inferred = inferMatchingOriginName(node);
+    if (inferred && !reservedSplitOrigins.has(inferred)) return inferred;
 
     const candidate = (node.name || "").trim();
     if (options.allowDisplayNameFallback && candidate && freshOriginNames.has(candidate)) {
@@ -333,7 +370,7 @@ export function mergeParsedSourceNodes(
     if (sourceIds.includes(sourceId)) {
       hadExistingSourceNodes = true;
       const previousOriginName = originOf(node);
-      const originName = resolveOriginName(node, { allowDisplayNameFallback }) ?? previousOriginName;
+      const originName = resolveOriginName(node, { allowDisplayNameFallback, sourceLinked: true }) ?? previousOriginName;
       const fresh = originName ? takeFresh(originName) : null;
 
       const base = withoutNodeSourceIds(node, removed);

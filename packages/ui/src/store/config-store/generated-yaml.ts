@@ -53,10 +53,12 @@ function formatGeneratedYamlError(error: unknown): string {
 function buildGenerateClashYamlOptions(
   state: ConfigState,
   proxyProviders: Record<string, unknown> | undefined,
-  effectiveNodes: ParsedNode[]
+  effectiveNodes: ParsedNode[],
+  hasActiveRules: boolean
 ): GenerateClashYamlOptions {
   return {
     nodes: stripImportedNodeControlFieldsFromList(effectiveNodes),
+    cleanDuplicateConnections: !hasActiveRules,
     proxyProviders,
     template: state.template,
     userConfig: {
@@ -91,10 +93,10 @@ export function computeGeneratedYamlResult(state: ConfigState): GeneratedYamlRes
   const proxyProviders = buildProxyProvidersFromSources(state);
 
   try {
-    const { effectiveNodes } = resolveNodeNameFilter(state.nodes, state.nodeNameFilter);
+    const { effectiveNodes, hasActiveRules } = resolveNodeNameFilter(state.nodes, state.nodeNameFilter);
     const hasPreviewContent = effectiveNodes.length > 0 || Boolean(proxyProviders);
     const yaml = generateClashYaml(
-      buildGenerateClashYamlOptions(state, proxyProviders, effectiveNodes)
+      buildGenerateClashYamlOptions(state, proxyProviders, effectiveNodes, hasActiveRules)
     );
     return { yaml: hasPreviewContent ? yaml : "", error: null };
   } catch (error) {

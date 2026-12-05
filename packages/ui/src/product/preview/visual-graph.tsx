@@ -17,7 +17,7 @@ import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
 import { resolveProxyGroupTargetName } from "@subboost/core/proxy-group-targets";
 import { resolveNodeNameFilter } from "@subboost/core/subscription/node-name-filter";
 import { collectCustomRoutingRuleSets } from "@subboost/core/rules/custom-routing-rule-sets";
-import { getGeneratedPolicyTargetContext } from "@subboost/ui/store/config-store/generated-policy-targets";
+import { getGeneratedConfigPreview } from "@subboost/ui/store/config-store/generated-policy-targets";
 import { CustomRulesPreview } from "./visual-graph/custom-rules-preview";
 import { getDialerEmojiFromName } from "./visual-graph/emoji";
 import {
@@ -47,6 +47,7 @@ export function VisualGraph() {
     testInterval,
     ruleProviderBaseUrl,
     generatedYaml,
+    generatedYamlError,
     setProxyGroupOrder,
   } = useConfigStore(
     useShallow((state) => ({
@@ -66,20 +67,22 @@ export function VisualGraph() {
       testInterval: state.testInterval,
       ruleProviderBaseUrl: state.ruleProviderBaseUrl,
       generatedYaml: state.generatedYaml,
+      generatedYamlError: state.generatedYamlError,
       setProxyGroupOrder: state.setProxyGroupOrder,
     })),
   );
-  const effectiveNodes = React.useMemo(
-    () => resolveNodeNameFilter(nodes, nodeNameFilter).effectiveNodes,
-    [nodeNameFilter, nodes],
+  const generatedPreview = React.useMemo(() => getGeneratedConfigPreview(generatedYaml), [generatedYaml]);
+  const previewNodes = React.useMemo(
+    () => generatedPreview?.nodes ?? (generatedYamlError ? [] : resolveNodeNameFilter(nodes, nodeNameFilter).effectiveNodes),
+    [generatedPreview, generatedYamlError, nodeNameFilter, nodes],
   );
   const rawNodeNameSet = React.useMemo(
     () => new Set(nodes.map((node) => node.name)),
     [nodes],
   );
-  const effectiveNodeNameSet = React.useMemo(
-    () => new Set(effectiveNodes.map((node) => node.name)),
-    [effectiveNodes],
+  const previewNodeNameSet = React.useMemo(
+    () => new Set(previewNodes.map((node) => node.name)),
+    [previewNodes],
   );
 
   const enabledDialerProxyGroups = React.useMemo(
@@ -102,14 +105,14 @@ export function VisualGraph() {
     () => customProxyGroups.filter((group) => group && group.enabled !== false),
     [customProxyGroups],
   );
-  const policyContext = React.useMemo(() => getGeneratedPolicyTargetContext(generatedYaml), [generatedYaml]);
+  const policyContext = generatedPreview?.policyContext;
   const resolvePolicyTarget = React.useMemo(() => createPolicyTargetResolver(policyContext), [policyContext]);
   const literalTargetNames = React.useMemo(() => [
     ...customProxyGroups.flatMap((group) => typeof group?.name === "string" ? [group.name] : []),
     ...(policyContext?.availablePolicyTargets || [
-      ...effectiveNodes.map((node) => node.name), ...enabledDialerProxyGroups.map((group) => group.name),
+      ...previewNodes.map((node) => node.name), ...enabledDialerProxyGroups.map((group) => group.name),
     ]),
-  ], [customProxyGroups, effectiveNodes, enabledDialerProxyGroups, policyContext]);
+  ], [customProxyGroups, previewNodes, enabledDialerProxyGroups, policyContext]);
 
   React.useEffect(() => {
     const el = containerRef.current;
@@ -151,9 +154,10 @@ export function VisualGraph() {
   // 节点名称列表
   // 生成当前配置下的代理组（用于显示“默认选中项”）
   const generatedProxyGroups = React.useMemo(() => {
-    if (effectiveNodes.length === 0) return [];
+    if (generatedPreview) return generatedPreview.proxyGroups;
+    if (previewNodes.length === 0) return [];
     return generateProxyGroups({
-      nodes: effectiveNodes,
+      nodes: previewNodes,
       enabledModules: enabledProxyGroups,
       ruleProviderBaseUrl,
       testUrl,
@@ -165,7 +169,8 @@ export function VisualGraph() {
       proxyGroupNameOverrides,
     });
   }, [
-    effectiveNodes,
+    generatedPreview,
+    previewNodes,
     enabledProxyGroups,
     ruleProviderBaseUrl,
     testUrl,
@@ -181,8 +186,8 @@ export function VisualGraph() {
     customProxyGroups,
     builtinRuleEdits,
     proxyGroupNameOverrides,
-    availablePolicyTargets: policyContext?.availablePolicyTargets ?? [...generatedProxyGroups.map((group) => group.name), ...effectiveNodes.map((node) => node.name)],
-  }), [enabledProxyGroups, customProxyGroups, builtinRuleEdits, proxyGroupNameOverrides, generatedProxyGroups, effectiveNodes, policyContext]);
+    availablePolicyTargets: policyContext?.availablePolicyTargets ?? [...generatedProxyGroups.map((group) => group.name), ...previewNodes.map((node) => node.name)],
+  }), [enabledProxyGroups, customProxyGroups, builtinRuleEdits, proxyGroupNameOverrides, generatedProxyGroups, previewNodes, policyContext]);
 
   // 按生成后的 proxy-groups 顺序展示（更贴近 Clash 实际 UI）
   const displayGroups = React.useMemo((): VisualDisplayGroup[] => {
@@ -294,6 +299,7 @@ export function VisualGraph() {
       };
     });
 
+    const outputGroupsByName = new Map(generatedPreview?.proxyGroups.map((group) => [group.name, group]));
     const dialerGroups: VisualDisplayGroup[] =
       enabledDialerProxyGroups.length === 0
         ? []
@@ -308,18 +314,28 @@ export function VisualGraph() {
                 moduleNames, customProxyGroups: activeCustomProxyGroups, literalTargetNames,
               })) === g.name).map((ruleSet) => ({ id: ruleSet.id, name: ruleSet.name, behavior: ruleSet.behavior }))],
             dialer: {
-              relayNodes: Array.isArray(g.relayNodes)
+              relayNodes: generatedPreview ? outputGroupsByName.get(g.name)?.proxies ?? [] : Array.isArray(g.relayNodes)
                 ? g.relayNodes.filter(
                     (name) =>
-                      !rawNodeNameSet.has(name) || effectiveNodeNameSet.has(name),
+                      !rawNodeNameSet.has(name) || previewNodeNameSet.has(name),
                   )
                 : [],
-              targetNodes: Array.isArray(g.targetNodes)
-                ? g.targetNodes.filter((name) => effectiveNodeNameSet.has(name))
+              targetNodes: generatedPreview
+                ? previewNodes.filter((node) => node["dialer-proxy"] === g.name).map((node) => node.name)
+                : Array.isArray(g.targetNodes)
+                ? g.targetNodes.filter((name) => previewNodeNameSet.has(name))
                 : [],
               type: g.type,
             },
           }));
+
+    if (generatedPreview) {
+      const byName = new Map([...base, ...dialerGroups].map((group) => [group.name, group]));
+      return generatedProxyGroups.flatMap((group) => {
+        const display = byName.get(group.name);
+        return display ? [display] : [];
+      });
+    }
 
     const merged = (() => {
       if (dialerGroups.length === 0) return base;
@@ -372,7 +388,9 @@ export function VisualGraph() {
     activation,
     enabledProxyGroups,
     enabledDialerProxyGroups,
-    effectiveNodeNameSet,
+    generatedPreview,
+    previewNodes,
+    previewNodeNameSet,
     rawNodeNameSet,
     generatedProxyGroups,
     customRuleSets,
@@ -480,7 +498,7 @@ export function VisualGraph() {
       .sort((a, b) => a.order - b.order);
   }, [enabledDialerProxyGroups.length, displayGroups]);
 
-  if (effectiveNodes.length === 0) {
+  if (previewNodes.length === 0 && !generatedPreview?.proxyGroups.length) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-fg-50">
         <Network className="h-12 w-12 mb-3 opacity-50" />
@@ -508,7 +526,7 @@ export function VisualGraph() {
       <div className="grid grid-cols-3 gap-2 text-center">
         <div className="rounded-lg bg-ink/5 p-2">
           <div className="text-lg font-bold text-preview-node-count-fg">
-            {effectiveNodes.length}
+            {previewNodes.length}
           </div>
           <div className="text-[10px] text-fg-50">节点</div>
         </div>
@@ -547,12 +565,12 @@ export function VisualGraph() {
             节点列表
           </span>
           <span className="text-[10px] text-fg-50">
-            共 {effectiveNodes.length} 个
+            共 {previewNodes.length} 个
           </span>
         </div>
 
         <div className="max-h-48 overflow-y-auto space-y-1 rounded-lg bg-ink/5 p-2">
-          {effectiveNodes.slice(0, 50).map((node, idx) => (
+          {previewNodes.slice(0, 50).map((node, idx) => (
             <div
               key={node.name + idx}
               className="flex items-center gap-2 rounded-md px-2 py-1 text-[10px] hover:bg-ink/5"
@@ -586,9 +604,9 @@ export function VisualGraph() {
               <ProtocolBadge type={node.type} className="flex-shrink-0" />
             </div>
           ))}
-          {effectiveNodes.length > 50 && (
+          {previewNodes.length > 50 && (
             <div className="text-center text-[10px] text-fg-50 py-1">
-              ... 还有 {effectiveNodes.length - 50} 个节点
+              ... 还有 {previewNodes.length - 50} 个节点
             </div>
           )}
         </div>

@@ -189,6 +189,7 @@ describe("resolveNodeNameFilter", () => {
     );
 
     expect(result).toEqual({
+      hasActiveRules: true,
       rawNodes: [renamed, legacy, kept],
       effectiveNodes: [kept],
       excludedNodes: [renamed, legacy],
