@@ -11,7 +11,7 @@ export type SourceTypeInfo = {
 const pasteNodeInfo: SourceTypeInfo = {
   label: "粘贴节点",
   icon: FileCode,
-  placeholder: "粘贴 Clash YAML 或节点分享链接",
+  placeholder: "粘贴 Clash YAML 或节点分享链接，例如：\nss://...\nvless://...",
   description: "粘贴 Clash YAML 或节点分享链接",
 };
 

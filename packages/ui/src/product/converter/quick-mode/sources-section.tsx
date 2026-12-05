@@ -56,13 +56,16 @@ export function SourcesSection() {
               {/* Source Header */}
               <div className="flex items-center justify-between">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                  {!formNodes && <SourceTypeChoices value={source.type} onChange={(type) => updateSourceType(source.id, type)} />}
+                  <SourceTypeChoices
+                    value={source.type}
+                    formNodeSource={Boolean(formNodes)}
+                    locked={Boolean(formNodes?.length)}
+                    onChange={(type) => updateSourceType(source.id, type)}
+                  />
                   <span className="min-w-0 text-xs text-fg-50 [overflow-wrap:anywhere]">
                     {sourceDisplayLabel}
                   </span>
-                  {formNodes ? (
-                    <Badge variant="outline" className="whitespace-nowrap">{formNodes.length} 节点</Badge>
-                  ) : <SourceStatusPopover source={source} nodes={sourceNodes} />}
+                  {!formNodes && <SourceStatusPopover source={source} nodes={sourceNodes} />}
                   {(source.errorInfo || source.error) && (
                     <SubscriptionImportErrorBadge errorInfo={source.errorInfo} errorMessage={source.error} />
                   )}

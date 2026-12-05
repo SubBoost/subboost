@@ -292,13 +292,33 @@ describe("quick mode SourcesSection", () => {
     expect(mocks.captures.sourceTypeChoices).toHaveLength(2);
   });
 
-  it("shows a form source without a type switch or text input", () => {
-    mocks.store.sources = [{ id: "form", type: "yaml", content: "proxies: []", formNodeSource: true }];
+  it("shows a form source without a node count or text input and lets it change kind only while empty", () => {
+    const emptyForm = { id: "form", type: "yaml", content: "proxies: []\n", formNodeSource: true };
+    mocks.store.sources = [emptyForm];
     const { html } = renderSection();
     expect(html).toContain("表单节点");
-    expect(html).toContain("0 节点");
-    expect(mocks.captures.sourceTypeChoices).toHaveLength(0);
+    expect(html).not.toContain("0 节点");
     expect(mocks.captures.textareas).toHaveLength(0);
+    expect(mocks.captures.sourceTypeChoices[0]).toMatchObject({ value: "yaml", formNodeSource: true, locked: false });
+
+    mocks.captures.sourceTypeChoices[0].onChange("yaml");
+    expect(mocks.markSourceAsPendingImport).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "form", type: "yaml", content: "", formNodeSource: undefined })
+    );
+
+    mocks.store.sources = [{ ...emptyForm, content: "proxies:\n  - {name: Tailnet, type: tailscale}\n" }];
+    renderSection();
+    expect(mocks.captures.sourceTypeChoices[0]).toMatchObject({ formNodeSource: true, locked: true });
+  });
+
+  it("turns a pasted source into an empty form source and clears its nodes", () => {
+    mocks.store.sources = [{ id: "s1", type: "yaml", content: "ss://example" }];
+    renderSection();
+    mocks.captures.sourceTypeChoices[0].onChange("form");
+    expect(mocks.markSourceAsPendingImport).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "s1", type: "yaml", content: "proxies: []\n", formNodeSource: true })
+    );
+    expect(mocks.store.parseSingleSource).toHaveBeenCalledWith("s1");
   });
 
   it("updates source content and metadata through the shared editor contract", () => {

@@ -289,7 +289,7 @@ describe("advanced mode InputSection", () => {
       { name: "Other Tailnet", type: "tailscale", _sourceIds: ["other"], "state-dir": "other/state" },
     );
     renderSection();
-    expect(mocks.captures.sourceTypeChoices).toHaveLength(0);
+    expect(mocks.captures.sourceTypeChoices[0]).toMatchObject({ formNodeSource: true, locked: true });
     expect(mocks.captures.textareas).toHaveLength(0);
     expect(mocks.captures.iconButtons.some((button: { label: string }) => button.label === "高级编辑")).toBe(false);
     mocks.captures.iconButtons.find((button: { label: string }) => button.label === "删除 Tailnet").onClick();
