@@ -25,8 +25,6 @@ const sourceTypes = ["url", "yaml"] as const;
 const addSourceTypes = [...sourceTypes, "form"] as const;
 export type AddSourceType = (typeof addSourceTypes)[number];
 
-export const dashedSourceButtonClass = "w-full border-dashed border-ink/20 text-xs text-fg-50 hover:border-ink/30 hover:text-fg-70";
-
 export function SourceTypeChoices({
   value,
   onChange,
@@ -133,7 +131,7 @@ export function AddSourceMenu({
           variant="outline"
           size="sm"
           className={cn(
-            dashedSourceButtonClass,
+            "w-full border-dashed border-ink/20 text-xs text-fg-50 hover:border-ink/30 hover:text-fg-70",
             compact ? "h-7" : "h-8"
           )}
         >

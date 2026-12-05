@@ -88,7 +88,7 @@ export function FormNodeDialog({
         <DialogBody className="space-y-3">
           <div className="grid items-start gap-3 sm:grid-cols-2">
             {formNodeFields(protocol).map(({ key, label, kind, required }) => {
-              const fieldLabel = `${label} ${key}`;
+              const fieldLabel = label.toLowerCase() === key ? label : `${label} ${key}`;
               const value = values[key] ?? "";
               const props = { label: fieldLabel, required, error: errors[key] };
               if (kind === "boolean" || kind === "version") {
