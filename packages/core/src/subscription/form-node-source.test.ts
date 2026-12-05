@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSubscription } from "../parser";
-import { applyFormNodeValues, EMPTY_FORM_NODE_SOURCE, readFormNodes, writeFormNodes } from "./form-node-source";
+import { applyFormNodeValues, EMPTY_FORM_NODE_SOURCE, readFormNodeValues, readFormNodes, writeFormNodes } from "./form-node-source";
 
 describe("form node source", () => {
   it("round-trips a name containing #, an escaped protocol and unlisted fields", () => {
@@ -35,6 +35,22 @@ describe("form node source", () => {
     if (!("node" in result)) throw new Error("Expected a form node");
     const parsed = parseSubscription(writeFormNodes([result.node]));
     expect(parsed.nodes).toHaveLength(0);
+  });
+
+  it("round-trips list, boolean and numeric form fields as YAML values", () => {
+    const wg = applyFormNodeValues({ name: "", type: "wireguard" }, {
+      name: "WG", server: "example.com", port: "51820", ip: "203.0.113.2",
+      "private-key": "private", "public-key": "public",
+      "allowed-ips": "0.0.0.0/0\n\n ::/0", udp: "false",
+    }, []);
+    const snell = applyFormNodeValues({ name: "", type: "snell" }, {
+      name: "Snell", server: "example.com", port: "65535", version: "6", psk: "1234",
+    }, []);
+    if (!("node" in wg) || !("node" in snell)) throw new Error("Expected form nodes");
+    const nodes = readFormNodes(writeFormNodes([wg.node, snell.node]));
+    expect(nodes[0]).toMatchObject({ port: 51820, "allowed-ips": ["0.0.0.0/0", "::/0"], udp: false });
+    expect(nodes[1]).toMatchObject({ port: 65535, version: 6, psk: "1234" });
+    expect(readFormNodeValues(nodes[0])).toMatchObject({ "allowed-ips": "0.0.0.0/0\n::/0", udp: "false" });
   });
 
   it("writes and reads an empty proxy list", () => {

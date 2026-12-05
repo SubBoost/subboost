@@ -292,6 +292,15 @@ describe("quick mode SourcesSection", () => {
     expect(mocks.captures.sourceTypeChoices).toHaveLength(2);
   });
 
+  it("shows a form source without a type switch or text input", () => {
+    mocks.store.sources = [{ id: "form", type: "yaml", content: "proxies: []", formNodeSource: true }];
+    const { html } = renderSection();
+    expect(html).toContain("表单节点");
+    expect(html).toContain("0 节点");
+    expect(mocks.captures.sourceTypeChoices).toHaveLength(0);
+    expect(mocks.captures.textareas).toHaveLength(0);
+  });
+
   it("updates source content and metadata through the shared editor contract", () => {
     renderSection({ 1: "s1" });
 

@@ -171,7 +171,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
         id: Date.now().toString(),
         type,
         content: choice === "form" ? EMPTY_FORM_NODE_SOURCE : "",
-        ...(choice === "form" ? { formNodeSource: true } : {}),
+        ...(choice === "form" ? { formNodeSource: true, parsed: true } : {}),
         nameTemplate: DEFAULT_NODE_NAME_TEMPLATE,
       };
       setSources([...sources, newSource]);

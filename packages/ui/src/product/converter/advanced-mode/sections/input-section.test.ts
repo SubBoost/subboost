@@ -270,6 +270,33 @@ describe("advanced mode InputSection", () => {
     mocks.userStore = { user: { isAdmin: false, quota: { maxImportSourcesPerType: 2 } } };
   });
 
+  it("adds a YAML-backed form source and reimports automatically after removing a node", () => {
+    renderSection();
+    mocks.captures.addSourceMenus[0].onAdd("form");
+    expect(mocks.store.setSources).toHaveBeenCalledWith(expect.arrayContaining([
+      expect.objectContaining({ type: "yaml", formNodeSource: true, parsed: true, content: "proxies: []\n" }),
+    ]));
+
+    const formSource = {
+      id: "form",
+      type: "yaml",
+      formNodeSource: true,
+      content: "proxies:\n  - {name: Tailnet, type: tailscale}\n",
+    };
+    mocks.store.sources = [formSource];
+    mocks.store.nodes.push(
+      { name: "Tailnet", type: "tailscale", _sourceIds: ["form"] },
+      { name: "Other Tailnet", type: "tailscale", _sourceIds: ["other"], "state-dir": "other/state" },
+    );
+    renderSection();
+    expect(mocks.captures.sourceTypeChoices).toHaveLength(0);
+    expect(mocks.captures.textareas).toHaveLength(0);
+    expect(mocks.captures.iconButtons.some((button: { label: string }) => button.label === "高级编辑")).toBe(false);
+    mocks.captures.iconButtons.find((button: { label: string }) => button.label === "删除 Tailnet").onClick();
+    expect(mocks.store.setSources).toHaveBeenLastCalledWith([{ ...formSource, content: "proxies: []\n", pendingImport: true }]);
+    expect(mocks.store.parseSingleSource).toHaveBeenCalledWith("form");
+  });
+
   it("renders source summaries, errors, add controls, and the expanded editor", () => {
     renderSection({ 0: true, 1: "s1" });
 
