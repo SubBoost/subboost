@@ -2,7 +2,7 @@ import type { CustomRule, CustomRuleSet, RuleSetMetadata } from "@subboost/core/
 import { isCustomRuleType } from "./custom-rule-utils";
 import { isLogicRuleType, normalizeCustomRuleValue } from "./custom-rule-value";
 import { getSourceIpRuleType, hasCommaPayload, supportsNoResolve } from "./custom-rule-types";
-import { allocateRuleSetId, parseManualRuleSetUrl, parseRuleSetUrl } from "./rule-model";
+import { allocateRuleSetId, getMrsPathBehavior, parseManualRuleSetUrl, parseRuleSetUrl } from "./rule-model";
 
 type ImportRule = Omit<CustomRule, "type"> & { type: CustomRule["type"] | "RULE-SET" };
 
@@ -430,7 +430,7 @@ export function parseCustomRuleBatchImport(
         if (options.ruleSetTargetOptions && !options.ruleSetTargetOptions.includes(target)) throw new Error(`未知规则集目标：${target}`);
         const parsed = parseRuleSetUrl(draft.value);
         const metadata = options.resolvedRuleSets?.get(parsed.path) ??
-          (options.allowRemoteRuleSets && !/\.mrs$/i.test(parsed.pathname) ? null : parseManualRuleSetUrl(draft.value));
+          (options.allowRemoteRuleSets && !getMrsPathBehavior(parsed.pathname) ? null : parseManualRuleSetUrl(draft.value));
         if (metadata) {
           const id = allocateRuleSetId(metadata.name, usedIds);
           ruleSet = { ...metadata, id, name: id, target, noResolve: Boolean(draft.noResolve) };
