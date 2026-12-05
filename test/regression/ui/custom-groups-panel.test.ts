@@ -267,14 +267,14 @@ describe("public ProxyGroupsCustomGroupsPanel extra branch coverage", () => {
     ).props.onClick();
     expect(Array.from(result.setters[0].mock.results.at(-1)?.value ?? [])).toEqual([]);
 
-    result = renderPanel({ 3: "custom-1", 4: "   " });
-    mocks.captures.nameEditors.find((props: any) => props.autoFocus).onKeyDown({ key: "Enter" });
+    result = renderPanel({ 3: "custom-1", 4: { emoji: "", name: "   " } });
+    mocks.captures.nameEditors.find((props: any) => props.autoFocus).onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     expect(mocks.store.updateCustomProxyGroup).not.toHaveBeenCalled();
 
     mocks.store.customProxyGroups = [{ id: "custom-1", name: "No Emoji", groupType: "select" }];
     renderPanel();
     mocks.captures.buttons.find((props: any) => props.title === "改名").onClick({ stopPropagation: vi.fn() });
-    expect(stateMock.setters[4]).toHaveBeenCalledWith("No Emoji");
+    expect(stateMock.setters[4]).toHaveBeenCalledWith({ emoji: "🧩", name: "No Emoji" });
 
     mocks.captures.moduleCards[0].onOpenAdvancedSettings();
     expect(stateMock.setters[6]).toHaveBeenCalledWith("custom-1");

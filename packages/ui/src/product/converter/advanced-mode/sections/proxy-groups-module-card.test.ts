@@ -99,7 +99,7 @@ function props(overrides: Partial<ModuleCardProps> = {}): ModuleCardProps {
     isEnabled: true,
     onToggleEnabled: vi.fn(),
     isEditing: false,
-    editingName: "Gemini Draft",
+    editingName: { emoji: "🤖", name: "Gemini Draft" },
     onChangeEditingName: vi.fn(),
     onStartEditing: vi.fn(),
     onCancelEditing: vi.fn(),
@@ -178,12 +178,16 @@ describe("ProxyGroupsModuleCard", () => {
     const nameInput = mocks.inputs.find((input) => input.autoFocus);
     expect(nameInput).toEqual(expect.objectContaining({ value: "Gemini Draft", autoFocus: true }));
     nameInput.onChange({ target: { value: "New Name" } });
-    nameInput.onKeyDown({ key: "Enter" });
-    nameInput.onKeyDown({ key: "Escape" });
+    nameInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: true } });
+    nameInput.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false, keyCode: 229 } });
+    expect(handlers.onCommitEditing).not.toHaveBeenCalled();
+    expect(handlers.onCancelEditing).not.toHaveBeenCalled();
+    nameInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
+    nameInput.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     mocks.buttons.at(-2).onClick();
     mocks.buttons.at(-1).onClick();
 
-    expect(handlers.onChangeEditingName).toHaveBeenCalledWith("🤖 New Name");
+    expect(handlers.onChangeEditingName).toHaveBeenCalledWith({ emoji: "🤖", name: "New Name" });
     expect(handlers.onCommitEditing).toHaveBeenCalledTimes(2);
     expect(handlers.onCancelEditing).toHaveBeenCalledTimes(2);
     expect(mocks.panels).toHaveLength(0);
@@ -206,8 +210,8 @@ describe("ProxyGroupsModuleCard", () => {
       expect.objectContaining({ value: "Draft description" }),
     );
     descriptionInput.onChange({ target: { value: "Updated description" } });
-    descriptionInput.onKeyDown({ key: "Enter" });
-    descriptionInput.onKeyDown({ key: "Escape" });
+    descriptionInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
+    descriptionInput.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     expect(onChangeEditingDescription).toHaveBeenCalledWith("Updated description");
     expect(editingHandlers.onCommitEditing).toHaveBeenCalled();
     expect(editingHandlers.onCancelEditing).toHaveBeenCalled();
