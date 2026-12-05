@@ -268,7 +268,7 @@ describe("public ProxyGroupsCustomGroupsPanel extra branch coverage", () => {
     ).props.onClick();
     expect(Array.from(result.setters[0].mock.results.at(-1)?.value ?? [])).toEqual([]);
 
-    result = renderPanel({ 3: "custom-1", 4: { emoji: "", name: "   " } });
+    renderPanel({ 3: "custom-1", 4: { emoji: "", name: "   " } });
     mocks.captures.nameEditors.find((props: any) => props.autoFocus).onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     expect(mocks.store.updateCustomProxyGroup).not.toHaveBeenCalled();
 
