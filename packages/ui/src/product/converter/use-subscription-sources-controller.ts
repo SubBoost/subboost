@@ -3,6 +3,8 @@
 import * as React from "react";
 import { DEFAULT_NODE_NAME_TEMPLATE, formatNodeNameFromTemplate } from "@subboost/core/node-name-template";
 import { normalizeSubscriptionImportErrorInfo } from "@subboost/core/subscription/import-error";
+import { EMPTY_FORM_NODE_SOURCE } from "@subboost/core/subscription/form-node-source";
+import type { AddSourceType } from "./source-controls";
 import type { ParsedNode } from "@subboost/core/types/node";
 import { getNodeSourceIds, useConfigStore, type SourceType, type SubscriptionSource } from "@subboost/ui/store/config-store";
 import { useUserStore } from "@subboost/ui/store/user-store";
@@ -159,7 +161,8 @@ export function useSubscriptionSourcesController({ mode }: Options) {
   );
 
   const addSource = React.useCallback(
-    (type: SourceType = "url") => {
+    (choice: AddSourceType = "url") => {
+      const type = choice === "form" ? "yaml" : choice;
       if (!ensureSourceQuota(type)) {
         setShowAddMenu(false);
         return;
@@ -167,7 +170,8 @@ export function useSubscriptionSourcesController({ mode }: Options) {
       const newSource: SubscriptionSource = {
         id: Date.now().toString(),
         type,
-        content: "",
+        content: choice === "form" ? EMPTY_FORM_NODE_SOURCE : "",
+        ...(choice === "form" ? { formNodeSource: true } : {}),
         nameTemplate: DEFAULT_NODE_NAME_TEMPLATE,
       };
       setSources([...sources, newSource]);
@@ -221,6 +225,13 @@ export function useSubscriptionSourcesController({ mode }: Options) {
     },
     [setSources, sources]
   );
+
+  const updateFormSource = React.useCallback((id: string, content: string) => {
+    updateSource(id, content);
+    void parseSingleSource(id);
+  }, [parseSingleSource, updateSource]);
+
+  const getTailscaleStateDirs = (sourceId: string) => collectTailscaleStateDirs(nodes, sourceId);
 
   const updateSourceMeta = React.useCallback(
     (id: string, patch: Partial<SubscriptionSource>) => {
@@ -318,6 +329,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
     expandedSource,
     expandedSourcePreviewName,
     handleImportSource,
+    getTailscaleStateDirs,
     maxSourcesPerType,
     moveSource,
     nodeCount,
@@ -327,6 +339,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
     setShowAddMenu,
     showAddMenu,
     sources,
+    updateFormSource,
     updateSource,
     updateSourceMeta,
     updateSourceType,

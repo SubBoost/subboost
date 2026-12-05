@@ -1,5 +1,5 @@
-import { FileCode, Link2 } from "lucide-react";
-import type { SourceType } from "@subboost/ui/store/config-store";
+import { FileCode, Link2, ListPlus } from "lucide-react";
+import type { SourceType, SubscriptionSource } from "@subboost/ui/store/config-store";
 
 export type SourceTypeInfo = {
   label: string;
@@ -25,3 +25,13 @@ export const sourceTypeInfo: Record<SourceType, SourceTypeInfo> = {
   yaml: pasteNodeInfo,
   nodes: pasteNodeInfo,
 };
+
+export const formNodeSourceInfo = {
+  label: "表单节点",
+  icon: ListPlus,
+  description: "通过表单添加 Tailscale 等节点。",
+};
+
+export function getSourceTypeLabel(source: Pick<SubscriptionSource, "type" | "formNodeSource">): string {
+  return source.formNodeSource ? formNodeSourceInfo.label : sourceTypeInfo[source.type].label;
+}

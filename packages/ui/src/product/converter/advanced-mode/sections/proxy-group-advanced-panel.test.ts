@@ -247,8 +247,8 @@ describe("ProxyGroupAdvancedPanel", () => {
     );
 
     expect(html).toContain("#1 订阅链接");
-    expect(html).toContain("#2 YAML 配置");
-    expect(html).toContain("#3 节点链接");
+    expect(html).toContain("#2 粘贴节点");
+    expect(html).toContain("#3 粘贴节点");
     expect(html).toContain("暂无已启用成员");
   });
 
