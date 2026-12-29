@@ -205,7 +205,7 @@ describe("UI component coverage: custom proxy groups", () => {
     dialog.onOpenChange(false);
     expect(stateMock.setters[6]).toHaveBeenCalledWith(null);
 
-    dialog.onSave({ groupType: "load-balance", strategy: undefined, listener: null });
+    dialog.onSave({ groupType: "load-balance", hidden: false, strategy: undefined, listener: null });
     expect(mocks.store.updateCustomProxyGroup).toHaveBeenCalledWith(sourceGroup.id, {
       groupType: "load-balance",
       strategy: "consistent-hashing",
@@ -218,7 +218,7 @@ describe("UI component coverage: custom proxy groups", () => {
     mocks.store.customProxyGroups = [{ ...sourceGroup, strategy: "round-robin" }];
     result = renderPanel({ 6: sourceGroup.id });
     dialog = result.settingsDialogs[0];
-    dialog.onSave({ groupType: "select", strategy: "round-robin", listener: { port: 9020, enabled: false, allowLan: true } });
+    dialog.onSave({ groupType: "select", hidden: false, strategy: "round-robin", listener: { port: 9020, enabled: false, allowLan: true } });
     expect(mocks.store.updateCustomProxyGroup).toHaveBeenCalledWith(sourceGroup.id, {
       groupType: "select",
       strategy: undefined,
