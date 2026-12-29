@@ -4,6 +4,7 @@ import * as React from "react";
 import type { SubscriptionSource } from "@subboost/ui/store/config-store";
 import type { ParsedNode } from "@subboost/core/types/node";
 import { createDeletedNodeMatcher, isDeletedNodeSnapshot } from "@subboost/core/subscription/source-node-refresh";
+import { getBuiltinTemplateId, isBuiltinTemplateId } from "@subboost/core/templates/builtin";
 import type { EditingSubscriptionLoaderOptions } from "./editing-subscription-types";
 import { normalizePersistedRuleOrder } from "@subboost/core/generator/rules";
 import { ensureCustomRulesHaveIds } from "@subboost/core/rules/custom-rule-utils";
@@ -505,10 +506,12 @@ export function useEditingSubscriptionLoader({
           }
           return out;
         })();
-        const appliedTemplateIdFromCfg =
-          typeof cfg.appliedTemplateId === "string" && cfg.appliedTemplateId.trim()
-            ? (cfg.appliedTemplateId as string)
-            : null;
+        const savedTemplateId = typeof cfg.appliedTemplateId === "string" ? cfg.appliedTemplateId.trim() : "";
+        const appliedTemplateId = cfg.appliedTemplateId === null
+          ? null
+          : savedTemplateId && !isBuiltinTemplateId(savedTemplateId)
+            ? savedTemplateId
+            : getBuiltinTemplateId(templateFromCfg);
         const nodeNameFilterFromCfg: NodeNameFilterConfig =
           normalizeNodeNameFilterConfig(cfg.nodeNameFilter);
         const proxyGroupAdvancedModeEnabledFromCfg = resolveProxyGroupAdvancedModeEnabled({
@@ -556,7 +559,7 @@ export function useEditingSubscriptionLoader({
           ruleOrder: ruleOrderFromCfg.length > 0 ? ruleOrderFromCfg : state.ruleOrder,
           listenerPorts: listenerPortsFromCfg,
           groupListeners: groupListenersFromCfg,
-          appliedTemplateId: appliedTemplateIdFromCfg ?? state.appliedTemplateId,
+          appliedTemplateId,
           nodeNameFilter: nodeNameFilterFromCfg,
           dnsYaml: typeof cfg.dnsYaml === "string" ? (cfg.dnsYaml as string) : state.dnsYaml,
           ruleProviderBaseUrl:

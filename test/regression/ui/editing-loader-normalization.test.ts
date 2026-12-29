@@ -342,6 +342,26 @@ describe("editing subscription loader state normalization", () => {
     expect(second.nodes).toEqual(nodes);
   });
 
+  it.each([
+    [{ template: "full" }, "builtin-full"],
+    [{ template: "standard", appliedTemplateId: "builtin-minimal" }, "builtin-standard"],
+    [{ template: "minimal", appliedTemplateId: " saved-custom " }, "saved-custom"],
+    [{ template: "minimal", appliedTemplateId: null }, null],
+  ])("restores the template source from %j without inheriting a previous ID", async (config, expected) => {
+    mocks.bag.storeState.appliedTemplateId = "previous";
+    useEditingSubscriptionLoader({
+      editSubscriptionId: "sub-1",
+      loadSubscription: async () => response({ subscription: { id: "sub-1", token: "token-1", config } }),
+      setCopied: vi.fn(),
+      setEditingSubscription: vi.fn(),
+      setStoreSources: vi.fn(),
+      setSubscriptionName: vi.fn(),
+      setSubscriptionUrl: vi.fn(),
+    });
+    await flushAsync();
+    expect(mocks.bag.storeState.appliedTemplateId).toEqual(expected);
+  });
+
   it("normalizes saved configuration without borrowing current mixed sources", async () => {
     const setStoreSources = vi.fn();
     const setEditingSubscription = vi.fn();

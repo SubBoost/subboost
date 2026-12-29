@@ -1,4 +1,5 @@
 import type { ConfigState } from "./definitions";
+import { getBuiltinTemplateId } from "@subboost/core/templates/builtin";
 import { safeParseJsonObject } from "@subboost/core/json";
 import { normalizeNodeNameFilterConfig } from "@subboost/core/subscription/node-name-filter";
 import { getConfigDraftStorageNameForUser } from "./draft-storage";
@@ -8,10 +9,14 @@ export {
   getConfigDraftStorageNameForUser,
 } from "./draft-storage";
 
-export const CONFIG_DRAFT_STORAGE_VERSION = 12;
+export const CONFIG_DRAFT_STORAGE_VERSION = 13;
+
+export type ConfigDraft = Partial<Omit<ConfigState, "appliedTemplateId">> & {
+  builtinTemplateSelected?: boolean;
+};
 
 export function isCompatibleConfigDraftVersion(version: unknown): boolean {
-  return version === 11 || version === CONFIG_DRAFT_STORAGE_VERSION;
+  return version === 11 || version === 12 || version === CONFIG_DRAFT_STORAGE_VERSION;
 }
 
 type ConfigDraftStorage = Pick<Storage, "getItem" | "setItem">;
@@ -71,13 +76,16 @@ function normalizeStringArray(value: unknown): string[] {
 export function normalizePersistedConfigState(
   persistedState: unknown,
   options: { discardDraft?: boolean } = {}
-): Partial<ConfigState> {
+): ConfigDraft {
   if (options.discardDraft) return {};
-  const state = (isRecord(persistedState) ? persistedState : {}) as Partial<ConfigState>;
+  const state = (isRecord(persistedState) ? persistedState : {}) as ConfigDraft;
 
   return {
     ...(state.template === "minimal" || state.template === "standard" || state.template === "full"
       ? { template: state.template }
+      : {}),
+    ...(typeof state.builtinTemplateSelected === "boolean"
+      ? { builtinTemplateSelected: state.builtinTemplateSelected }
       : {}),
     ...(Array.isArray(state.enabledProxyGroups)
       ? { enabledProxyGroups: state.enabledProxyGroups.filter((item): item is string => typeof item === "string") }
@@ -97,12 +105,22 @@ export function normalizePersistedConfigState(
     cnIpNoResolve: typeof state.cnIpNoResolve === "boolean" ? state.cnIpNoResolve : true,
     experimentalCnUseCnRuleSet:
       typeof state.experimentalCnUseCnRuleSet === "boolean" ? state.experimentalCnUseCnRuleSet : true,
-  } as Partial<ConfigState>;
+  };
 }
 
-export function partializeConfigState(state: ConfigState): Partial<ConfigState> {
+// Older drafts stored only the base template. Long-term drafts omit custom template IDs.
+export function restoreConfigDraft({ builtinTemplateSelected, ...draft }: ConfigDraft): Partial<ConfigState> {
+  if (!draft.template) return draft;
+  return {
+    ...draft,
+    appliedTemplateId: builtinTemplateSelected === false ? null : getBuiltinTemplateId(draft.template),
+  };
+}
+
+export function partializeConfigState(state: ConfigState): ConfigDraft {
   return {
     template: state.template,
+    builtinTemplateSelected: state.appliedTemplateId === getBuiltinTemplateId(state.template),
     enabledProxyGroups: state.enabledProxyGroups,
     hiddenProxyGroups: state.hiddenProxyGroups,
     dnsYaml: state.dnsYaml,
@@ -124,7 +142,7 @@ function parsePersistedEnvelope(raw: string | null): PersistedEnvelope | null {
   return safeParseJsonObject(raw) as PersistedEnvelope | null;
 }
 
-function readPersistedConfigState(storage: ConfigDraftStorage, storageName: string): Partial<ConfigState> | null {
+function readPersistedConfigState(storage: ConfigDraftStorage, storageName: string): ConfigDraft | null {
   const envelope = parsePersistedEnvelope(storage.getItem(storageName));
   if (!envelope) return null;
   return normalizePersistedConfigState(envelope.state, {

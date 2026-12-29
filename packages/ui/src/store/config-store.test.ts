@@ -82,6 +82,7 @@ describe("useConfigStore", () => {
     expect(useConfigStore.persist.getOptions().name).toBe("subboost-config:user:u1");
     expect(useConfigStore.getState()).toMatchObject({
       template: "full",
+      appliedTemplateId: "builtin-full",
       dnsYaml: "persisted dns",
       hiddenProxyGroups: ["ai"],
       cnIpNoResolve: false,
@@ -90,6 +91,52 @@ describe("useConfigStore", () => {
     expect(mocks.computeGeneratedYamlResult).toHaveBeenCalledWith(
       expect.objectContaining({ dnsYaml: "persisted dns" })
     );
+  });
+
+  it.each(["standard", "full"] as const)("preserves %s group changes on reselection after a reload", async (template) => {
+    const { storage, useConfigStore } = await loadStore();
+    useConfigStore.getState().setTemplate(template);
+    useConfigStore.getState().setEnabledProxyGroups(["select"]);
+    vi.resetModules();
+    const restored = (await loadStore(storage)).useConfigStore;
+    restored.getState().setTemplate(template);
+    expect(restored.getState()).toMatchObject({
+      template,
+      appliedTemplateId: `builtin-${template}`,
+      enabledProxyGroups: ["select"],
+    });
+  });
+
+  it("keeps custom drafts distinct from their builtin base after a reload and account switch", async () => {
+    const { storage, useConfigStore } = await loadStore();
+    useConfigStore.getState().setAppliedTemplateId("private-template");
+    useConfigStore.getState().setEnabledProxyGroups(["select"]);
+    const saved = JSON.parse(storage.getItem("subboost-config:guest")!);
+    expect(saved.state).not.toHaveProperty("appliedTemplateId");
+    expect(saved.state.builtinTemplateSelected).toBe(false);
+
+    vi.resetModules();
+    const { useConfigStore: restored, setConfigDraftUserScope } = await loadStore(storage);
+    expect(restored.getState().appliedTemplateId).toBeNull();
+    setConfigDraftUserScope("u1");
+    expect(restored.getState().appliedTemplateId).toBe("builtin-minimal");
+    setConfigDraftUserScope(null);
+    expect(restored.getState().appliedTemplateId).toBeNull();
+    restored.getState().setTemplate("minimal");
+    expect(restored.getState().appliedTemplateId).toBe("builtin-minimal");
+    expect(restored.getState().enabledProxyGroups).not.toEqual(["select"]);
+  });
+
+  it.each([12, 13])("derives builtin identity from a v%i draft without trusting an injected ID", async (version) => {
+    const storage = createMemoryStorage({
+      "subboost-config:guest": JSON.stringify({
+        version,
+        state: { template: "standard", appliedTemplateId: "unexpected", builtinTemplateSelected: "false" },
+      }),
+    });
+    const { useConfigStore } = await loadStore(storage);
+    expect(useConfigStore.getState().appliedTemplateId).toBe("builtin-standard");
+    expect(useConfigStore.getState()).not.toHaveProperty("builtinTemplateSelected");
   });
 
   it("drops stale draft versions instead of migrating legacy dnsYaml defaults", async () => {
