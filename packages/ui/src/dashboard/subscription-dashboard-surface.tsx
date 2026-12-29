@@ -537,7 +537,7 @@ function SubscriptionRow({
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h3 className="min-w-0 flex-1 truncate font-medium">{sub.name}</h3>
+            <h3 className="min-w-0 flex-1 [overflow-wrap:anywhere] font-medium">{sub.name}</h3>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-50">
             <span className="flex items-center gap-1">
