@@ -401,6 +401,27 @@ export function mergeParsedSourceNodes(
   const consumedFreshKeys = new Set<string>();
   // Reserve exact connections before assigning the remaining siblings by order.
   const reservedFresh = new Map<string, ParsedNode>();
+  // A provider may swap names, or reuse an old name in a batch rename.
+  // Reserve unambiguous connections before any name-based match consumes them.
+  const renamedConnections = new Map<ParsedNode, ParsedNode>();
+  if (smartNodeMatchingEnabled && !treatAsNewSource) {
+    const uniqueStored = new Map<string, ParsedNode | null>();
+    for (const stored of stateNodes) {
+      if (!getNodeSourceIds(stored).includes(sourceId)) continue;
+      const key = buildNodeContentKey(stored);
+      uniqueStored.set(key, uniqueStored.has(key) ? null : stored);
+    }
+    for (const [key, stored] of uniqueStored) {
+      if (!stored) continue;
+      const origin = freshKeyToOriginName.get(key);
+      if (!origin || origin === originOf(stored) || isSubscriptionInfoNodeName(origin) ||
+        isSubscriptionInfoNodeName(originOf(stored))) continue;
+      const matches = freshByOrigin.get(origin);
+      if (matches?.length !== 1) continue;
+      renamedConnections.set(stored, matches[0]);
+      freshByOrigin.delete(origin);
+    }
+  }
   if (freshOrdered.length > freshByOrigin.size || descriptor.deletedNodes?.length) {
     const storedKeys = new Set<string>();
     for (const stored of stateNodes) {
@@ -459,8 +480,11 @@ export function mergeParsedSourceNodes(
     if (sourceIds.includes(sourceId)) {
       hadExistingSourceNodes = true;
       const previousOriginName = originOf(node);
-      const originName = resolveOriginName(node, { allowDisplayNameFallback, sourceLinked: true }) ?? previousOriginName;
-      const fresh = originName ? takeFresh(originName, node) : null;
+      const renamed = renamedConnections.get(rawNode);
+      const originName = renamed ? originOf(renamed) :
+        resolveOriginName(node, { allowDisplayNameFallback, sourceLinked: true }) ?? previousOriginName;
+      const fresh = renamed ?? (originName ? takeFresh(originName, node) : null);
+      if (renamed) consumedFreshKeys.add(keyOf(renamed));
 
       const base = withoutNodeSourceIds(node, removed);
       if (!fresh) {

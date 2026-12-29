@@ -202,6 +202,27 @@ describe("prepareRefreshCacheResult", () => {
     });
   });
 
+  it("keeps ports and targets when successive sources reuse names of other live connections", async () => {
+    const config = {
+      sources: ["first", "second"].map((id) => ({ id, type: "url", content: `https://local.subboost.test/${id}` })),
+      listenerPorts: { A: 10001, B: 10002 },
+      dialerProxyGroups: [{ id: "d", name: "Relay", type: "fallback", relayNodes: ["DIRECT"], targetNodes: ["B"] }],
+    };
+    const connection = (name: string, index: number) => ({ ...node, name, server: `203.0.113.${index + 1}` });
+    const snapshot = await refreshNodeSnapshot({
+      config, urls: [],
+      storedNodes: ["A", "B"].map((name, i) => ({
+        ...connection(name, i), _originName: name, _sourceIds: ["first", "second"],
+      })),
+      fetchUrlNodes: async ({ id }) => ({ ok: true, nodes: (id === "first" ? ["B", "C"] : ["C", "B"]).map(connection) }),
+    });
+    expect(snapshot.nodes.map(({ name, server }) => [name, server])).toEqual([["C", "203.0.113.1"], ["B", "203.0.113.2"]]);
+    const result = prepareRefreshCacheResult({ config, snapshot, maxNodesPerSubscription: 10 });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.refreshedConfig.listenerPorts).toEqual({ C: 10001, B: 10002 });
+    expect(result.refreshedConfig.dialerProxyGroups).toMatchObject([{ targetNodes: ["B"] }]);
+  });
+
   it("keeps the original listener when two sources rename a shared node and then restore its name", async () => {
     const config = {
       sources: ["first", "second"].map((id) => ({ id, type: "url", content: `https://local.subboost.test/${id}` })),
