@@ -2,7 +2,7 @@ import type { ParsedNode } from "@subboost/core/types/node";
 import { formatNodeNameFromTemplate } from "@subboost/core/node-name-template";
 import { reconcileNodeNameReferences } from "@subboost/core/subscription/node-name-references";
 import { getNodeOriginName } from "@subboost/core/subscription/node-source-state";
-import type { ConfigActions, ConfigState } from "../definitions";
+import type { ConfigActions, ConfigState, DeletedNodeMembership, ProxyGroupAdvancedConfig } from "../definitions";
 import { makeUniqueName } from "../definitions";
 import type { GetState, SetAndGenerateConfig, SetState } from "../store-types";
 
@@ -25,18 +25,66 @@ function applyNodeRenames(state: ConfigState, renameMap: Map<string, string>) {
     const name = renameMap.get(node.name);
     return name ? { ...node, name, _originName: getNodeOriginName(node) } : node;
   });
-  const { listenerPorts, dialerProxyGroups, proxyGroupAdvanced, customProxyGroups } = reconcileNodeNameReferences(
+  const { listenerPorts, dialerProxyGroups, proxyGroupAdvanced, customProxyGroups, customRules } = reconcileNodeNameReferences(
     {
       listenerPorts: state.listenerPorts,
       dialerProxyGroups: state.dialerProxyGroups,
       proxyGroupAdvanced: state.proxyGroupAdvanced,
       customProxyGroups: state.customProxyGroups,
+      customRules: state.customRules,
       enabledGroups: state.enabledProxyGroups,
       proxyGroupNameOverrides: state.proxyGroupNameOverrides,
     },
     { renameMap }
   );
-  return { nodes, listenerPorts, dialerProxyGroups, proxyGroupAdvanced, customProxyGroups };
+  return { nodes, listenerPorts, dialerProxyGroups, proxyGroupAdvanced, customProxyGroups, customRules };
+}
+
+function detachGroupMemberships(state: ConfigState, name: string) {
+  const groupMemberships: DeletedNodeMembership[] = [];
+  const detach = (kind: DeletedNodeMembership["kind"], id: string, advanced: ProxyGroupAdvancedConfig) => {
+    const next = { ...advanced };
+    for (const field of ["extraMembers", "excludedMembers", "memberOrder"] as const) {
+      const members = advanced[field];
+      if (!Array.isArray(members)) continue;
+      const index = members.findIndex((member) => member?.kind === "node" && member.name === name);
+      if (index < 0) continue;
+      groupMemberships.push({ kind, id, field, index });
+      next[field] = members.filter((_, i) => i !== index);
+    }
+    return next;
+  };
+  const proxyGroupAdvanced = Object.fromEntries(
+    Object.entries(state.proxyGroupAdvanced).map(([id, advanced]) => [id, detach("module", id, advanced)])
+  );
+  const customProxyGroups = state.customProxyGroups.map((group) =>
+    group.advanced ? { ...group, advanced: detach("custom", group.id, group.advanced) } : group
+  );
+  return { groupMemberships, proxyGroupAdvanced, customProxyGroups };
+}
+
+function restoreGroupMemberships(state: ConfigState, name: string, saved?: DeletedNodeMembership[]) {
+  if (!Array.isArray(saved) || !saved.length) return {};
+  const modules = new Map(Object.entries(state.proxyGroupAdvanced));
+  const custom = new Map(state.customProxyGroups.map((group) => [group.id, group]));
+  for (const entry of saved) {
+    if (!entry || typeof entry.id !== "string" || !entry.id || !Number.isInteger(entry.index) || entry.index < 0) continue;
+    const { kind, id, field, index } = entry;
+    if (field !== "extraMembers" && field !== "excludedMembers" && field !== "memberOrder") continue;
+    const group = custom.get(id);
+    if (kind !== "module" && (kind !== "custom" || !group)) continue;
+    const advanced = kind === "module" ? modules.get(id) : group?.advanced;
+    const members = [...(advanced?.[field] ?? [])];
+    if (members.some((member) => member.kind === "node" && member.name === name)) continue;
+    members.splice(index, 0, { kind: "node", name });
+    const next = { ...advanced, [field]: members };
+    if (kind === "module") modules.set(id, next);
+    if (kind === "custom" && group) custom.set(id, { ...group, advanced: next });
+  }
+  return {
+    proxyGroupAdvanced: Object.fromEntries(modules),
+    customProxyGroups: state.customProxyGroups.map((group) => custom.get(group.id) ?? group),
+  };
 }
 
 export function createNodeActions(
@@ -83,6 +131,7 @@ export function createNodeActions(
           if (g.relayNodes.includes(name)) relayGroupIds.push(g.id);
           if (g.targetNodes.includes(name)) targetGroupIds.push(g.id);
         }
+        const { groupMemberships, ...groupPatch } = target ? detachGroupMemberships(state, name) : { groupMemberships: [] };
         const deletedNodes = [
           ...state.deletedNodes.filter(
             (n) =>
@@ -97,12 +146,14 @@ export function createNodeActions(
             listenerPort: savedListenerPort,
             dialerRelayGroupIds: relayGroupIds,
             dialerTargetGroupIds: targetGroupIds,
+            ...(groupMemberships.length > 0 && { groupMemberships }),
           },
         ];
         const { [name]: _removed, ...restPorts } = state.listenerPorts;
 
         return {
           nodes: state.nodes.filter((n) => n.name !== name),
+          ...groupPatch,
           deletedNodeNames: Array.from(deleted),
           deletedNodes,
           listenerPorts: restPorts,
@@ -186,6 +237,7 @@ export function createNodeActions(
 
         return {
           nodes: nextNodes,
+          ...restoreGroupMemberships(state, restoredName, restoring.groupMemberships),
           deletedNodeNames: nextDeletedNodeNames,
           deletedNodes: remainingDeletedNodes,
           listenerPorts: nextListenerPorts,

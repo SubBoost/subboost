@@ -340,6 +340,7 @@ export function createSourceActions(set: SetState, get: GetState, setAndGenerate
               dialerProxyGroups: state.dialerProxyGroups,
               proxyGroupAdvanced: state.proxyGroupAdvanced,
               customProxyGroups: state.customProxyGroups,
+              customRules: state.customRules,
               enabledGroups: state.enabledProxyGroups,
               proxyGroupNameOverrides: state.proxyGroupNameOverrides,
             },

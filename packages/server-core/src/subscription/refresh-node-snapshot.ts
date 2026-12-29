@@ -323,6 +323,14 @@ export async function refreshNodeSnapshot(
     subscriptionInfo.planName = planNameState.value;
   }
 
+  // Saved references only use the original snapshot's names. Drop aliases introduced between sources.
+  if (renameMap.size) {
+    const originalNames = new Set(options.storedNodes.map((node) => node.name.trim()));
+    for (const name of renameMap.keys()) {
+      if (!originalNames.has(name)) renameMap.delete(name);
+    }
+  }
+
   return {
     nodes: currentNodes,
     renameMap,

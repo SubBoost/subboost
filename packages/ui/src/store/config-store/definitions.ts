@@ -48,6 +48,13 @@ export type ConfigHistoryEntry =
       nodeNameFilter: NodeNameFilterConfig;
     };
 
+export type DeletedNodeMembership = {
+  kind: "module" | "custom";
+  id: string;
+  field: "extraMembers" | "excludedMembers" | "memberOrder";
+  index: number;
+};
+
 // 预设的中转组名称
 export const PRESET_RELAY_NAMES = [
   "🇺🇸 美国中转",
@@ -179,6 +186,7 @@ export interface ConfigState {
     listenerPort?: number;
     dialerRelayGroupIds?: string[];
     dialerTargetGroupIds?: string[];
+    groupMemberships?: DeletedNodeMembership[];
   }>;
   parseErrors: string[];
   isLoading: boolean;

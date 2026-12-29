@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ParsedNode } from "@subboost/core/types/node";
-import type { RefreshNodeSnapshotResult } from "./refresh-node-snapshot";
+import { refreshNodeSnapshot, type RefreshNodeSnapshotResult } from "./refresh-node-snapshot";
 import { prepareRefreshCacheResult } from "./refresh-cache-result";
 
 const node: ParsedNode = {
@@ -202,11 +202,29 @@ describe("prepareRefreshCacheResult", () => {
     });
   });
 
+  it("keeps the original listener when two sources rename a shared node and then restore its name", async () => {
+    const config = {
+      sources: ["first", "second"].map((id) => ({ id, type: "url", content: `https://local.subboost.test/${id}` })),
+      listenerPorts: { A: 12000 },
+    };
+    const refreshed = await refreshNodeSnapshot({
+      config,
+      urls: [],
+      storedNodes: [{ ...node, name: "A", _originName: "A", _sourceIds: ["first", "second"] }],
+      fetchUrlNodes: async ({ id }) => ({ ok: true, nodes: [{ ...node, name: id === "first" ? "B" : "A" }] }),
+    });
+    expect(refreshed.nodes.map((item) => item.name)).toEqual(["A"]);
+    const result = prepareRefreshCacheResult({ config, snapshot: refreshed, maxNodesPerSubscription: 10 });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.refreshedConfig.listenerPorts).toEqual({ A: 12000 });
+  });
+
   it("generates and persists from reconciled node relationships", () => {
     const renamedNode = { ...node, name: "New Node" };
     const result = prepareRefreshCacheResult({
       config: {
         listenerPorts: { "Old Node": 12000 },
+        customRules: [{ id: "route", type: "DOMAIN", value: "local.subboost.test", target: "Old Node" }],
         dialerProxyGroups: [
           {
             id: "chain",
@@ -238,6 +256,7 @@ describe("prepareRefreshCacheResult", () => {
     if (!result.ok) return;
     expect(result.refreshedConfig).toMatchObject({
       listenerPorts: { "New Node": 12000 },
+      customRules: [{ target: "New Node" }],
       dialerProxyGroups: [
         expect.objectContaining({ relayNodes: ["DIRECT", "New Node"], targetNodes: ["New Node"] }),
       ],
@@ -251,6 +270,7 @@ describe("prepareRefreshCacheResult", () => {
     });
     expect(result.generatedYaml).toContain('port: 12000, proxy: "New Node"');
     expect(result.generatedYaml).toContain("dialer-proxy: Chain");
+    expect(result.generatedYaml).toContain("DOMAIN,local.subboost.test,New Node");
     expect(result.generatedYaml).not.toContain("Offline");
   });
 

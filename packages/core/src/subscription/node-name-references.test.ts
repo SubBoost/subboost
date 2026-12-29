@@ -72,6 +72,42 @@ describe("node name references", () => {
     expect(reconcileNodeNameReferences(result, { nodes: [] }).customProxyGroups).toEqual(result.customProxyGroups);
   });
 
+  it("discards stale destination overrides while preserving unrelated and exchanged nodes", () => {
+    const member = (name: string) => ({ kind: "node", name });
+    const advanced = {
+      extraMembers: [member("A")],
+      excludedMembers: [member("B"), member("C"), member("Offline")],
+      memberOrder: [member("C"), member("A"), member("B")],
+    };
+    const result = reconcileNodeNameReferences({
+      customProxyGroups: [{ advanced }],
+      proxyGroupAdvanced: { auto: advanced },
+      listenerPorts: { C: 1000 },
+    }, { renameMap: { A: "B", B: "C" } });
+    const expected = {
+      extraMembers: [member("B")],
+      excludedMembers: [member("C"), member("Offline")],
+      memberOrder: [member("B"), member("C")],
+    };
+    expect(result.customProxyGroups[0].advanced).toEqual(expected);
+    expect(result.proxyGroupAdvanced.auto).toEqual(expected);
+    expect(result.listenerPorts).toEqual({});
+  });
+
+  it("distinguishes literal node rule targets from policies and named or structured group targets", () => {
+    const targets = ["DIRECT", "REJECT", "⚡ 自动选择", "Relay", "Custom"];
+    const preserved = [...targets, { kind: "module", id: "auto" }, { kind: "custom", id: "Custom" }];
+    const config = {
+      customRules: [...preserved, "A"].map((target) => ({ target })),
+      dialerProxyGroups: [{ name: "Relay" }],
+      customProxyGroups: [{ name: "Custom", enabled: false }],
+    };
+    const renameMap = new Map(targets.map((name) => [name, name + " (2)"]));
+    renameMap.set("A", "C");
+    expect(reconcileNodeNameReferences(config, { renameMap }).customRules)
+      .toEqual([...preserved, "C"].map((target) => ({ target })));
+  });
+
   it("reconciles listener, dialer, and advanced node references", () => {
     const config = {
       untouched: true,
