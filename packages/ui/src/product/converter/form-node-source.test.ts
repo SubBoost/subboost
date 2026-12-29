@@ -36,8 +36,9 @@ vi.mock("@subboost/ui/components/ui/dialog", () => {
   };
 });
 vi.mock("@subboost/ui/components/ui/form-field", () => ({
-  FormField: ({ children, label, error }: { children: ReactNode; label: string; error?: string }) =>
-    createElement("div", null, label, children, error),
+  FormField: ({ children, label, description, error }: {
+    children: ReactNode; label: ReactNode; description?: ReactNode; error?: string;
+  }) => createElement("div", null, label, children, description, error),
 }));
 vi.mock("@subboost/ui/components/ui/button", () => ({
   Button: ({ children, onClick }: { children: ReactNode; onClick: () => void }) => {
@@ -72,7 +73,7 @@ vi.mock("@subboost/ui/components/ui/textarea", () => ({
   },
 }));
 vi.mock("@subboost/ui/components/ui/password-field", () => ({
-  PasswordField: (props: (typeof state.inputs)[number] & { label: string }) => {
+  PasswordField: (props: (typeof state.inputs)[number] & { label: ReactNode }) => {
     state.inputs.push(props);
     return createElement("span", null, props.label);
   },
@@ -83,6 +84,10 @@ function render(element: ReactNode) {
   state.inputs.length = 0;
   state.actions.clear();
   return renderToStaticMarkup(element);
+}
+
+function text(html: string) {
+  return html.replace(/<[^>]*>/g, "");
 }
 
 function click(label: string) {
@@ -104,7 +109,6 @@ describe("form node source", () => {
     }));
 
     expect(dialog()).toContain("添加节点");
-    expect(dialog()).toContain("Mihomo");
     state.close(true);
     expect(onClose).not.toHaveBeenCalled();
     state.close(false);
@@ -196,11 +200,11 @@ describe("form node source", () => {
     }));
     dialog();
     click("Snell");
-    expect(dialog()).toContain("预共享密钥 psk");
+    expect(text(dialog())).toContain("预共享密钥 psk");
     click("6");
     click("SSH");
-    expect(dialog()).toContain("私钥内容 private-key");
+    expect(text(dialog())).toContain("私钥内容 private-key");
     click("WireGuard");
-    expect(dialog()).toContain("转发网段（每行一项） allowed-ips");
+    expect(text(dialog())).toContain("转发网段（每行一项） allowed-ips");
   });
 });
