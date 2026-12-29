@@ -137,9 +137,9 @@ async function flushAsync() {
   for (let index = 0; index < 12; index += 1) await Promise.resolve();
 }
 
-function useSavedSubscription(nodes: ParsedNode[], config: Record<string, unknown>) {
+function useSavedSubscription(nodes: ParsedNode[], config: Record<string, unknown>, subscriptionInfo?: { upload: number }) {
   const sources = ["a", "b"].map((id) => ({ id, type: "url", content: "https://local.subboost.test/" + id }));
-  const subscription = { id: "sub-1", token: "token-1", nodes, config: { sources, ...config } };
+  const subscription = { id: "sub-1", token: "token-1", nodes, config: { sources, ...config }, subscriptionInfo };
   const setStoreSources = vi.fn();
   useEditingSubscriptionLoader({
     editSubscriptionId: subscription.id,
@@ -172,6 +172,18 @@ describe("editing subscription loader state normalization", () => {
       configurable: true,
       value: originalWindow,
     });
+  });
+
+  it("does not assign a mixed subscription total to the only URL when reopening", async () => {
+    const usage = { upload: 2097152 };
+    const setSources = useSavedSubscription([node("A", "a")], { sources: [
+      { id: "a", type: "url", content: "https://local.subboost.test/a" },
+      { id: "b", type: "yaml", content: 'proxies: [{name: "已用流量: 2 MB", type: direct}]', subscriptionUserInfo: usage },
+    ] }, usage);
+    await flushAsync();
+    const [url, yaml] = setSources.mock.calls[0][0];
+    expect(url).not.toHaveProperty("subscriptionUserInfo");
+    expect(yaml.subscriptionUserInfo).toEqual(usage);
   });
 
   it("retains deletion snapshots and live siblings when editing and refreshing each source", async () => {

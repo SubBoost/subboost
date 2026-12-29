@@ -346,14 +346,10 @@ export function useEditingSubscriptionLoader({
             : rebuiltSourcesFromUrls;
         const rebuiltSources = (() => {
           if (!hasSubscriptionInfoFromRecord) return rebuiltSourcesBase;
-          const urlSources = rebuiltSourcesBase.filter((s) => s.type === "url");
-          if (urlSources.length !== 1) return rebuiltSourcesBase;
-          const targetId = urlSources[0]?.id;
-          return rebuiltSourcesBase.map((s) =>
-            s.id === targetId && !hasSubscriptionUserInfo(s.subscriptionUserInfo)
-              ? { ...s, subscriptionUserInfo: subscriptionInfoFromRecord }
-              : s
-          );
+          const [only] = rebuiltSourcesBase;
+          if (rebuiltSourcesBase.length !== 1 || only.type !== "url" ||
+            hasSubscriptionUserInfo(only.subscriptionUserInfo)) return rebuiltSourcesBase;
+          return [{ ...only, subscriptionUserInfo: subscriptionInfoFromRecord }];
         })();
 
         const hydratedNodes = ensureNodesHaveValidSourceIds(filteredLoadedNodes, rebuiltSources, {
