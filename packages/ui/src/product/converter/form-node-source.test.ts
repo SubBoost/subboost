@@ -86,10 +86,6 @@ function render(element: ReactNode) {
   return renderToStaticMarkup(element);
 }
 
-function text(html: string) {
-  return html.replace(/<[^>]*>/g, "");
-}
-
 function click(label: string) {
   state.actions.get(label)!();
 }
@@ -200,11 +196,11 @@ describe("form node source", () => {
     }));
     dialog();
     click("Snell");
-    expect(text(dialog())).toContain("预共享密钥 psk");
+    expect(dialog()).toMatch(/预共享密钥 <span[^>]*>psk<\/span>/);
     click("6");
     click("SSH");
-    expect(text(dialog())).toContain("私钥内容 private-key");
+    expect(dialog()).toMatch(/私钥内容 <span[^>]*>private-key<\/span>/);
     click("WireGuard");
-    expect(text(dialog())).toContain("转发网段（每行一项） allowed-ips");
+    expect(dialog()).toMatch(/转发网段（每行一项） <span[^>]*>allowed-ips<\/span>/);
   });
 });
