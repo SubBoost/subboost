@@ -279,6 +279,57 @@ describe("editing subscription loader state normalization", () => {
     expect(mocks.bag.storeState.deletedNodeNames).toEqual(["Shared", "Other", "Gone"]);
   });
 
+  it("recognizes the saved sibling when its source again supplies the deleted display name", async () => {
+    const removed = node("Shared", "b");
+    const fresh = { ...removed, port: 8443 };
+    const live = { ...fresh, name: "Shared (2)" };
+    const legacy = { originName: "Shared", name: "Shared" };
+    const deletedNodes = [legacy];
+    const setSources = useSavedSubscription([live], { deletedNodes, deletedNodeNames: ["Shared"] });
+    await flushAsync();
+    expect(mocks.bag.storeState.nodes).toEqual([live]);
+    const refreshed = await refreshNodeSnapshot({
+      storedNodes: [live],
+      config: {
+        sources: setSources.mock.calls[0][0],
+        deletedNodes: mocks.bag.storeState.deletedNodes,
+        deletedNodeNames: mocks.bag.storeState.deletedNodeNames,
+      },
+      urls: [],
+      fetchUrlNodes: async ({ id }) => ({
+        ok: true, nodes: [id === "a" ? { ...node("Shared", "a"), server: "203.0.113.3" } : fresh],
+      }),
+    });
+    expect(refreshed.refreshedUrlSourceCount).toBe(2);
+    expect(refreshed.nodes).toEqual([live]);
+
+    const refresh = (nodes: ParsedNode[], candidate: ParsedNode, sourceId = "b") =>
+      mergeParsedSourceNodes(nodes, [candidate], ["Shared"], { sourceId, deletedNodes }).nodes;
+    expect(refresh([live], fresh)).toEqual([live]);
+    for (const batch of [[removed, fresh], [fresh, removed]]) {
+      expect(mergeParsedSourceNodes([live], batch, ["Shared"], { sourceId: "b", deletedNodes }).nodes).toEqual([live]);
+      expect(mergeParsedSourceNodes([removed, live], batch, ["Shared"], { sourceId: "b", deletedNodes }).nodes).toEqual([live]);
+    }
+    expect(refresh([live], { ...fresh, server: "203.0.113.3" })).toEqual([]);
+    expect(refresh([live], fresh, "a")).toEqual([live]);
+    expect(refresh([fresh], fresh)).toEqual([]);
+    expect(refresh([], fresh)).toEqual([]);
+    expect(mergeParsedSourceNodes([live], [fresh], ["Shared"], {
+      sourceId: "b", deletedNodes: [legacy, { ...legacy, node: live }],
+    }).nodes).toEqual([]);
+  });
+
+  it("keeps surviving names on their original connections when the source order changes", () => {
+    const removed = node("Shared", "b");
+    const fresh = { ...removed, port: 8443 };
+    const third = { ...removed, port: 9443 };
+    const live = [{ ...fresh, name: "Shared (2)" }, { ...third, name: "Shared (3)" }];
+    const deletedNodes = [{ originName: "Shared", name: "Shared" }];
+    const merged = mergeParsedSourceNodes(live, [removed, third, fresh], ["Shared"], { sourceId: "b", deletedNodes });
+    expect(merged.nodes).toEqual(live);
+    expect(merged.renameMap.size).toBe(0);
+  });
+
   it("does not apply a single old origin marker to an ambiguous batch", async () => {
     const nodes = [node("Shared", "a"), { ...node("Shared", "b"), name: "Shared (2)", server: "203.0.113.2" }];
     useSavedSubscription(nodes, { deletedNodeNames: ["Shared"] });

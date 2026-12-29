@@ -87,27 +87,46 @@ export function createDeletedNodeMatcher(
 
   if (!coarse.size && !exact.size && !displays.size) return () => false;
   const counts = new Map<string, number>();
+  const survivingKeys = new Set<string>();
   const countOrigin = (node: ParsedNode) => {
     const origin = getNodeOriginName(node).trim();
     counts.set(origin, (counts.get(origin) ?? 0) + 1);
   };
   if (coarse.size || displays.size) {
-    nodes.forEach(countOrigin);
     // A one-source refresh can still have same-origin siblings in other sources.
     if (options.sourceId && options.stateNodes) {
       for (const node of options.stateNodes) {
         const ids = getNodeSourceIds(node);
-        if (ids.length && !ids.includes(options.sourceId)) countOrigin(node);
+        const origin = getNodeOriginName(node).trim();
+        const names = displays.get(origin);
+        if (ids.length && !ids.includes(options.sourceId)) {
+          if (!names) countOrigin(node);
+          continue;
+        }
+        // The provider can reuse the removed display name for a surviving connection.
+        const display = normalizeOptionalString(node.name);
+        if (names && display && !names.has(display)) {
+          survivingKeys.add(buildScopedNodeIdentityKey(origin, node));
+        }
       }
+    }
+    // An old display marker can only identify a single remaining candidate.
+    for (const node of nodes) {
+      if (survivingKeys.size && survivingKeys.has(buildScopedNodeIdentityKey(getNodeOriginName(node), node))) continue;
+      countOrigin(node);
     }
   }
 
   return (node: ParsedNode): boolean => {
     const origin = getNodeOriginName(node).trim();
-    const deletedIds = exact.size ? exact.get(buildScopedNodeIdentityKey(origin, node)) : undefined;
-    if (deletedIds) {
-      const ids = options.sourceId ? [options.sourceId] : getNodeSourceIds(node);
-      if (!deletedIds.size || ids.every((id) => deletedIds.has(id))) return true;
+    if (exact.size || survivingKeys.size) {
+      const key = buildScopedNodeIdentityKey(origin, node);
+      const deletedIds = exact.get(key);
+      if (deletedIds) {
+        const ids = options.sourceId ? [options.sourceId] : getNodeSourceIds(node);
+        if (!deletedIds.size || ids.every((id) => deletedIds.has(id))) return true;
+      }
+      if (survivingKeys.has(key)) return false;
     }
     const names = displays.get(origin);
     if (!names && !coarse.size) return false;
@@ -380,8 +399,35 @@ export function mergeParsedSourceNodes(
   };
 
   const consumedFreshKeys = new Set<string>();
+  // Reserve exact connections before assigning the remaining siblings by order.
+  const reservedFresh = new Map<string, ParsedNode>();
+  if (freshOrdered.length > freshByOrigin.size || descriptor.deletedNodes?.length) {
+    const storedKeys = new Set<string>();
+    for (const stored of stateNodes) {
+      const ids = getNodeSourceIds(stored);
+      if (!ids.length || ids.includes(sourceId)) storedKeys.add(keyOf(stored));
+    }
+    for (const [origin, list] of freshByOrigin) {
+      const remaining = list.filter((fresh) => {
+        const key = keyOf(fresh);
+        if (!storedKeys.has(key)) return true;
+        reservedFresh.set(key, fresh);
+        return false;
+      });
+      freshByOrigin.set(origin, remaining);
+    }
+  }
   const originConsumed = new Map<string, number>();
-  const takeFresh = (originName: string): ParsedNode | null => {
+  const takeFresh = (originName: string, stored: ParsedNode): ParsedNode | null => {
+    if (reservedFresh.size && originOf(stored) === originName) {
+      const key = keyOf(stored);
+      const reserved = reservedFresh.get(key);
+      if (reserved) {
+        reservedFresh.delete(key);
+        consumedFreshKeys.add(key);
+        return reserved;
+      }
+    }
     const list = freshByOrigin.get(originName);
     if (!list || list.length === 0) return null;
     const idx = originConsumed.get(originName) ?? 0;
@@ -414,7 +460,7 @@ export function mergeParsedSourceNodes(
       hadExistingSourceNodes = true;
       const previousOriginName = originOf(node);
       const originName = resolveOriginName(node, { allowDisplayNameFallback, sourceLinked: true }) ?? previousOriginName;
-      const fresh = originName ? takeFresh(originName) : null;
+      const fresh = originName ? takeFresh(originName, node) : null;
 
       const base = withoutNodeSourceIds(node, removed);
       if (!fresh) {
@@ -441,7 +487,7 @@ export function mergeParsedSourceNodes(
       const originName = resolveOriginName(node, { allowDisplayNameFallback });
       if (originName && freshOriginNames.has(originName)) {
         hadExistingSourceNodes = true;
-        const fresh = takeFresh(originName);
+        const fresh = takeFresh(originName, node);
         if (!fresh) {
           continue;
         }
