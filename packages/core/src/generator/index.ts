@@ -42,6 +42,7 @@ import { buildPolicyTargetContext } from "./policy-targets";
 import { resolveGroupListenerEntries, type GroupListenerTargetResolution } from "./group-listeners";
 import { buildScopedNodeIdentityKey } from "../node-identity";
 import { getNodeOriginName, getNodeSourceIds, ORIGIN_NAME_KEY } from "../subscription/node-source-state";
+import { isSubscriptionInfoNode } from "../subscription/info-node-name";
 
 export interface GenerateOptions {
   nodes: ParsedNode[];
@@ -501,7 +502,7 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
 
   const { availablePolicyTargets, fallbackPolicyTarget } = buildPolicyTargetContext(
     proxyGroups.map((group) => group.name),
-    outputNodes.filter((node) => !isSubscriptionInfoNodeName(node.name)).map((node) => node.name),
+    outputNodes.filter((node) => !isSubscriptionInfoNode(node)).map((node) => node.name),
   );
   const resolvedListeners = (() => {
     const baseListeners = baseTopLevelPatch.listeners;

@@ -1,3 +1,6 @@
+import type { ParsedNode } from "../types/node";
+import { getNodeOriginName } from "./node-source-state";
+
 /**
  * Airport subscriptions often encode account metadata as proxy nodes. They
  * should remain visible in the main selection list, but must not be treated as
@@ -15,4 +18,9 @@ export function isSubscriptionInfoNodeName(name: string): boolean {
     PIPE_STYLE_ACCOUNT_INFO_NODE_NAME_RE.test(trimmed) ||
     SUBSCRIPTION_UPDATE_HINT_NODE_NAME_RE.test(trimmed)
   );
+}
+
+export function isSubscriptionInfoNode(node: ParsedNode): boolean {
+  const origin = getNodeOriginName(node);
+  return isSubscriptionInfoNodeName(origin) || (origin !== node.name && isSubscriptionInfoNodeName(node.name));
 }

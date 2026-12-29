@@ -125,6 +125,7 @@ export function ProxyGroupsCustomRules() {
     customProxyGroups,
     proxyGroupNameOverrides,
     generatedYaml,
+    nodes,
   } = useConfigStore();
 
   const [newRuleType, setNewRuleType] =
@@ -169,8 +170,8 @@ export function ProxyGroupsCustomRules() {
     [proxyGroupNameOverrides],
   );
   const literalTargetNames = React.useMemo(() => [
-    ...customProxyGroups.map((group) => group.name), ...(getGeneratedPolicyTargetContext(generatedYaml)?.availablePolicyTargets || []),
-  ], [customProxyGroups, generatedYaml]);
+    ...customProxyGroups.map((group) => group.name), ...(getGeneratedPolicyTargetContext(generatedYaml, nodes)?.availablePolicyTargets || []),
+  ], [customProxyGroups, generatedYaml, nodes]);
 
   const resolveTargetName = React.useCallback(
     (target: CustomRule["target"]) =>

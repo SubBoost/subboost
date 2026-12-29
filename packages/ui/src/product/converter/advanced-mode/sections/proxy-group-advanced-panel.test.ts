@@ -2,6 +2,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { withNodeSourceId } from "@subboost/core/subscription/node-source-state";
+import { prepareSourceParsedNodes } from "@subboost/core/subscription/source-node-refresh";
 import type { ParsedNode } from "@subboost/core/types/node";
 
 const mocks = vi.hoisted(() => ({
@@ -187,6 +188,19 @@ describe("ProxyGroupAdvancedPanel", () => {
 
     expect(html).toContain("US Source");
     expect(html).not.toContain("Japan Source");
+  });
+
+  it("shows tagged account entries only for the main selector", () => {
+    mocks.store.nodes = prepareSourceParsedNodes([node("🇭🇰 剩余流量：1 GB"), node("HK 01")], { currentTag: "s1" });
+    const renderGroup = (id: string, name: string) => renderToStaticMarkup(
+      React.createElement(ProxyGroupAdvancedPanel, {
+        target: { kind: "module", id, name },
+        advanced: {}, onChange: vi.fn(), rulesCount: 0, rulesContent: null,
+      }),
+    );
+    expect(renderGroup("auto", "⚡ Auto")).toContain("[s1]HK 01");
+    expect(renderGroup("auto", "⚡ Auto")).not.toContain("剩余流量");
+    expect(renderGroup("select", "🚀 节点选择")).toContain("[s1]🇭🇰 剩余流量：1 GB");
   });
 
   it("renders empty states without generated members or source matches", () => {

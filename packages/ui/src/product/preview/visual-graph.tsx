@@ -71,7 +71,7 @@ export function VisualGraph() {
       setProxyGroupOrder: state.setProxyGroupOrder,
     })),
   );
-  const generatedPreview = React.useMemo(() => getGeneratedConfigPreview(generatedYaml), [generatedYaml]);
+  const generatedPreview = React.useMemo(() => getGeneratedConfigPreview(generatedYaml, nodes), [generatedYaml, nodes]);
   const previewNodes = React.useMemo(
     () => generatedPreview?.nodes ?? (generatedYamlError ? [] : resolveNodeNameFilter(nodes, nodeNameFilter).effectiveNodes),
     [generatedPreview, generatedYamlError, nodeNameFilter, nodes],

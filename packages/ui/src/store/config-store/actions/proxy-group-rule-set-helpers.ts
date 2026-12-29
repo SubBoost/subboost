@@ -14,7 +14,7 @@ import type {
 import type { ConfigState, RuleSetDraft } from "../definitions";
 import { getGeneratedPolicyTargetContext } from "../generated-policy-targets";
 
-type RuleTargetState = Pick<ConfigState, "customProxyGroups" | "proxyGroupNameOverrides"> & Partial<Pick<ConfigState, "generatedYaml">>;
+type RuleTargetState = Pick<ConfigState, "customProxyGroups" | "proxyGroupNameOverrides"> & Partial<Pick<ConfigState, "generatedYaml" | "nodes">>;
 
 export function normalizeRuleSetDraft(rule: RuleSetDraft): RuleSetDraft | null {
   if (!rule || typeof rule.id !== "string" || typeof rule.path !== "string") return null;
@@ -47,6 +47,7 @@ export function normalizeRuleOrderForState(state: {
   cnIpNoResolve: boolean;
   ruleOrder: string[];
   generatedYaml?: string;
+  nodes?: ConfigState["nodes"];
 }): string[] {
   return normalizePersistedRuleOrder({
     enabledModules: state.enabledProxyGroups,
@@ -58,7 +59,7 @@ export function normalizeRuleOrderForState(state: {
     experimentalCnUseCnRuleSet: state.experimentalCnUseCnRuleSet,
     cnIpNoResolve: state.cnIpNoResolve,
     ruleOrder: state.ruleOrder,
-    ...getGeneratedPolicyTargetContext(state.generatedYaml),
+    ...getGeneratedPolicyTargetContext(state.generatedYaml, state.nodes),
   });
 }
 
@@ -170,7 +171,7 @@ export function ruleTargetMatchesContainer(
   const normalized = normalizeProxyGroupRuleTarget(target, {
     moduleNames: buildModuleNameMap(state.proxyGroupNameOverrides),
     customProxyGroups: state.customProxyGroups,
-    literalTargetNames: [legacyTargetName, ...(getGeneratedPolicyTargetContext(state.generatedYaml)?.availablePolicyTargets || [])],
+    literalTargetNames: [legacyTargetName, ...(getGeneratedPolicyTargetContext(state.generatedYaml, state.nodes)?.availablePolicyTargets || [])],
   });
   if (typeof normalized === "string") return normalized === legacyTargetName.trim();
   return normalized?.kind === container.kind && normalized.id === container.id;

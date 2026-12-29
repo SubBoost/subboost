@@ -17,7 +17,7 @@ import { REGION_PRESETS } from "@subboost/core/proxy-group-advanced";
 import { getProxyGroupMemberKey } from "@subboost/core/proxy-group-targets";
 import { resolveNodeNameFilter } from "@subboost/core/subscription/node-name-filter";
 import { getNodeSourceIds } from "@subboost/core/subscription/node-source-state";
-import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
+import { isSubscriptionInfoNode } from "@subboost/core/subscription/info-node-name";
 import type {
   CustomProxyGroup,
   NodeRegion,
@@ -193,9 +193,10 @@ export function ProxyGroupAdvancedPanel({
     );
   }, [customProxyGroups, target.id, target.kind]);
 
+  const mainSelector = target.kind === "module" && target.id === "select" && (advanced.groupType ?? "select") === "select";
   const activeNodes = React.useMemo(
-    () => effectiveNodes.filter((node) => !isSubscriptionInfoNodeName(node.name)),
-    [effectiveNodes],
+    () => mainSelector ? effectiveNodes : effectiveNodes.filter((node) => !isSubscriptionInfoNode(node)),
+    [effectiveNodes, mainSelector],
   );
   const moduleNames = React.useMemo(
     () =>

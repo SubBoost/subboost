@@ -69,6 +69,7 @@ export function ProxyGroupsCustomGroupsPanel({
     mixedPort,
     listenerPorts = {},
     generatedYaml,
+    nodes,
   } = useConfigStore();
 
   const [expandedCustomGroups, setExpandedCustomGroups] = React.useState<Set<string>>(new Set());
@@ -83,7 +84,7 @@ export function ProxyGroupsCustomGroupsPanel({
   // 注意：新增 useState 追加在末尾，保持既有测试的 setter 索引稳定
   const [settingsGroupId, setSettingsGroupId] = React.useState<string | null>(null);
   const interactions = useProductInteractionAdapter();
-  const policyContext = React.useMemo(() => getGeneratedPolicyTargetContext(generatedYaml), [generatedYaml]);
+  const policyContext = React.useMemo(() => getGeneratedPolicyTargetContext(generatedYaml, nodes), [generatedYaml, nodes]);
   const literalTargetNames = React.useMemo(() => [
     ...customProxyGroups.map((group) => group.name), ...(policyContext?.availablePolicyTargets || []),
   ], [customProxyGroups, policyContext]);

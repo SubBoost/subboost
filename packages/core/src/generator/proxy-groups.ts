@@ -17,7 +17,7 @@ import type {
   RuleProvider,
 } from "@subboost/core/types/config";
 import { resolveProxyGroupMembers } from "@subboost/core/proxy-group-advanced";
-import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
+import { isSubscriptionInfoNode, isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
 
 import { PROXY_GROUP_MODULES, type ProxyGroupModule, type ProxyGroupRule } from "./proxy-group-modules";
 import {
@@ -136,7 +136,8 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
   const providerUse = proxyProviderNames.length > 0 ? { use: proxyProviderNames } : {};
   const nodeNames = nodes.map((n) => n.name);
   // 业务组/测速组需要过滤掉“信息节点”，仅在 🚀 节点选择 中保留显示
-  const filteredNodeNames = nodeNames.filter((n) => !isSubscriptionInfoNodeName(n));
+  const policyNodes = nodes.filter((node) => !isSubscriptionInfoNode(node));
+  const filteredNodeNames = policyNodes.map((node) => node.name);
   const groups: ProxyGroup[] = [];
   const appendGroup = (group: ProxyGroup, advanced?: ProxyGroupAdvancedConfig) => {
     if (advanced?.hidden === true) group.hidden = true;
@@ -211,7 +212,9 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
     resolveProxyGroupMembers({
       defaultProxyNames,
       availableProxyNames: availableMemberProxyNames,
-      nodes,
+      // Explicit member references must respect the same eligibility as defaults.
+      nodes: self.kind === "module" && self.id === "select" && (advanced?.groupType ?? "select") === "select"
+        ? nodes : policyNodes,
       moduleNames,
       customProxyGroups: activeCustomProxyGroups,
       advanced,
@@ -487,7 +490,7 @@ export function generateRuleProviders(options: ProxyGroupGenerateOptions): Recor
   const enabledSet = new Set(enabledModules);
   const activation = createRuleTargetActivation({
     ...options,
-    availablePolicyTargets: options.availablePolicyTargets ?? options.nodes.map((node) => node.name),
+    availablePolicyTargets: options.availablePolicyTargets ?? options.nodes.filter((node) => !isSubscriptionInfoNode(node)).map((node) => node.name),
   });
   const referencedIds = new Set((options.customRules || [])
     .filter((rule) => activation.customTargetActive(rule.target))
