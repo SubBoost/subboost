@@ -219,6 +219,12 @@ describe("prepareRefreshCacheResult", () => {
         proxyGroupAdvanced: {
           auto: { memberOrder: [{ kind: "node", name: "Old Node" }] },
         },
+        customProxyGroups: [{
+          id: "custom",
+          name: "Custom",
+          groupType: "select",
+          advanced: { extraMembers: [{ kind: "node", name: "Old Node" }, { kind: "node", name: "Offline" }] },
+        }],
       },
       snapshot: snapshot({
         nodes: [renamedNode],
@@ -238,10 +244,14 @@ describe("prepareRefreshCacheResult", () => {
       proxyGroupAdvanced: {
         auto: { memberOrder: [{ kind: "node", name: "New Node" }] },
       },
+      customProxyGroups: [{
+        advanced: { extraMembers: [{ kind: "node", name: "New Node" }, { kind: "node", name: "Offline" }] },
+      }],
       sources: [{ id: "source", type: "url", content: "https://example.com/sub" }],
     });
     expect(result.generatedYaml).toContain('port: 12000, proxy: "New Node"');
     expect(result.generatedYaml).toContain("dialer-proxy: Chain");
+    expect(result.generatedYaml).not.toContain("Offline");
   });
 
   it("preserves a migrated custom proxy group relay through refresh and YAML generation", () => {

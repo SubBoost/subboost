@@ -345,6 +345,65 @@ describe("createNodeActions", () => {
     ]);
   });
 
+  it.each(["rename", "restore", "bulk"])("keeps group overrides on %s, including absent members", (action) => {
+    const advanced = (name: string) => ({
+      extraMembers: [{ kind: "node", name }, { kind: "custom", id: "A" }],
+      excludedMembers: [{ kind: "node", name: "Offline" }, { kind: "node", name }],
+      memberOrder: [{ kind: "direct" }, { kind: "node", name }, { kind: "module", id: "auto" }],
+      sourceIds: ["A"],
+    });
+    const { actions, getState } = createHarness({
+      nodes: [node("A", { _originName: "Original" }), node("B")],
+      proxyGroupAdvanced: { auto: advanced("A") },
+      customProxyGroups: [{ id: "custom", name: "Group", advanced: advanced("A") }],
+      dialerProxyGroups: [{ relayNodes: ["Group", "DIRECT", "A", "Offline"], targetNodes: ["A"] }],
+    });
+
+    if (action === "rename") actions.renameNode("A", "B");
+    if (action === "restore") actions.restoreNodeName("A");
+    if (action === "bulk") actions.bulkRenameNodes([{ oldName: "A", newName: "B" }]);
+
+    const name = action === "restore" ? "Original" : "B (2)";
+    expect(getState().proxyGroupAdvanced.auto).toEqual(advanced(name));
+    expect(getState().customProxyGroups[0].advanced).toEqual(advanced(name));
+    expect(getState().dialerProxyGroups).toEqual([
+      { relayNodes: ["Group", "DIRECT", name, "Offline"], targetNodes: [name] },
+    ]);
+  });
+
+  it("keeps group relays distinct from node targets and ignores missing rename sources", () => {
+    const { actions, getState } = createHarness({
+      nodes: [node("Group")],
+      listenerPorts: { Group: 1000, Next: 2000 },
+      customProxyGroups: [{ id: "custom", name: "Group" }],
+      dialerProxyGroups: [{ relayNodes: ["Group"], targetNodes: ["Group"] }],
+    });
+    const before = getState();
+    actions.renameNode("Next", "Absent");
+    expect(getState()).toBe(before);
+    actions.renameNode("Group", "Next");
+    expect(getState().listenerPorts).toEqual({ Next: 1000 });
+    expect(getState().dialerProxyGroups).toEqual([{ relayNodes: ["Group"], targetNodes: ["Next"] }]);
+  });
+
+  it.each(["A", "AAA"])("moves ports and references simultaneously for A → AA, AA → %s", (second) => {
+    const member = (name: string) => ({ kind: "node", name });
+    const { actions, getState } = createHarness({
+      nodes: [node("A"), node("AA"), node("B")],
+      listenerPorts: { A: 1000, AA: 2000, B: 3000 },
+      dialerProxyGroups: [{ relayNodes: ["A", "AA"], targetNodes: ["AA", "A"] }],
+      proxyGroupAdvanced: { auto: { memberOrder: [member("AA"), member("A")] } },
+      customProxyGroups: [{ id: "custom", advanced: { excludedMembers: [member("A")] } }],
+    });
+
+    actions.bulkRenameNodes([{ oldName: "AA", newName: second }, { oldName: "A", newName: "AA" }]);
+
+    expect(getState().listenerPorts).toEqual({ AA: 1000, [second]: 2000, B: 3000 });
+    expect(getState().dialerProxyGroups).toEqual([{ relayNodes: ["AA", second], targetNodes: [second, "AA"] }]);
+    expect(getState().proxyGroupAdvanced.auto.memberOrder).toEqual([member(second), member("AA")]);
+    expect(getState().customProxyGroups[0].advanced.excludedMembers).toEqual([member("AA")]);
+  });
+
   it("bulk renames nodes and listener ports without duplicate names", () => {
     const { actions, getState } = createHarness({
       nodes: [node("A"), node("B"), node("C"), node("X")],

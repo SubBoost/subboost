@@ -1,6 +1,8 @@
 import type { ParsedNode } from "@subboost/core/types/node";
 import { formatNodeNameFromTemplate } from "@subboost/core/node-name-template";
-import type { ConfigActions } from "../definitions";
+import { reconcileNodeNameReferences } from "@subboost/core/subscription/node-name-references";
+import { getNodeOriginName } from "@subboost/core/subscription/node-source-state";
+import type { ConfigActions, ConfigState } from "../definitions";
 import { makeUniqueName } from "../definitions";
 import type { GetState, SetAndGenerateConfig, SetState } from "../store-types";
 
@@ -17,6 +19,25 @@ type NodeActions = Pick<
   | "setListenerPort"
   | "bulkSetListenerPorts"
 >;
+
+function applyNodeRenames(state: ConfigState, renameMap: Map<string, string>) {
+  const nodes = state.nodes.map((node) => {
+    const name = renameMap.get(node.name);
+    return name ? { ...node, name, _originName: getNodeOriginName(node) } : node;
+  });
+  const { listenerPorts, dialerProxyGroups, proxyGroupAdvanced, customProxyGroups } = reconcileNodeNameReferences(
+    {
+      listenerPorts: state.listenerPorts,
+      dialerProxyGroups: state.dialerProxyGroups,
+      proxyGroupAdvanced: state.proxyGroupAdvanced,
+      customProxyGroups: state.customProxyGroups,
+      enabledGroups: state.enabledProxyGroups,
+      proxyGroupNameOverrides: state.proxyGroupNameOverrides,
+    },
+    { renameMap }
+  );
+  return { nodes, listenerPorts, dialerProxyGroups, proxyGroupAdvanced, customProxyGroups };
+}
 
 export function createNodeActions(
   set: SetState,
@@ -211,36 +232,7 @@ export function createNodeActions(
           state.nodes.map((n) => n.name).filter((n) => n !== nodeName)
         );
         const finalName = makeUniqueName(restoredName, usedNames);
-        const replaceName = (list: string[]) => {
-          const out: string[] = [];
-          const seen = new Set<string>();
-          for (const item of list) {
-            const next = item === nodeName ? finalName : item;
-            if (seen.has(next)) continue;
-            seen.add(next);
-            out.push(next);
-          }
-          return out;
-        };
-
-        return {
-          nodes: state.nodes.map((n) => {
-            if (n.name !== nodeName) return n;
-            const rec = n as unknown as Record<string, unknown>;
-            return { ...rec, name: finalName, _originName: originName } as unknown as ParsedNode;
-          }),
-          listenerPorts: (() => {
-            const port = state.listenerPorts[nodeName];
-            if (typeof port !== "number") return state.listenerPorts;
-            const { [nodeName]: _removed, ...rest } = state.listenerPorts;
-            return { ...rest, [finalName]: port };
-          })(),
-          dialerProxyGroups: state.dialerProxyGroups.map((g) => ({
-            ...g,
-            relayNodes: replaceName(g.relayNodes),
-            targetNodes: replaceName(g.targetNodes),
-          })),
-        };
+        return applyNodeRenames(state, new Map([[nodeName, finalName]]));
       });
     },
 
@@ -305,45 +297,12 @@ export function createNodeActions(
     },
 
     renameNode: (oldName: string, newName: string) => {
-      if (!newName.trim() || oldName === newName) return;
+      if (!newName.trim() || oldName === newName.trim()) return;
       setAndGenerateConfig((state) => {
-        const usedNames = new Set(
-          state.nodes.map((n) => n.name).filter((n) => n !== oldName)
-        );
+        const usedNames = new Set(state.nodes.map((node) => node.name));
+        if (!usedNames.delete(oldName)) return state;
         const finalName = makeUniqueName(newName.trim(), usedNames);
-        const replaceName = (list: string[]) => {
-          const out: string[] = [];
-          const seen = new Set<string>();
-          for (const item of list) {
-            const next = item === oldName ? finalName : item;
-            if (seen.has(next)) continue;
-            seen.add(next);
-            out.push(next);
-          }
-          return out;
-        };
-        return {
-          nodes: state.nodes.map((n) => {
-            if (n.name !== oldName) return n;
-            const record = n as unknown as Record<string, unknown>;
-            const originName =
-              typeof record["_originName"] === "string" && record["_originName"].trim()
-                ? String(record["_originName"])
-                : oldName;
-            return { ...record, name: finalName, _originName: originName } as unknown as ParsedNode;
-          }),
-          listenerPorts: (() => {
-            const port = state.listenerPorts[oldName];
-            if (typeof port !== "number") return state.listenerPorts;
-            const { [oldName]: _removed, ...rest } = state.listenerPorts;
-            return { ...rest, [finalName]: port };
-          })(),
-          dialerProxyGroups: state.dialerProxyGroups.map((g) => ({
-            ...g,
-            relayNodes: replaceName(g.relayNodes),
-            targetNodes: replaceName(g.targetNodes),
-          })),
-        };
+        return applyNodeRenames(state, new Map([[oldName, finalName]]));
       });
     },
 
@@ -381,54 +340,7 @@ export function createNodeActions(
           finalMap.set(oldName, finalName);
         }
 
-        const replaceName = (list: string[]) => {
-          const out: string[] = [];
-          const seen = new Set<string>();
-          for (const item of list) {
-            const next = finalMap.get(item) ?? item;
-            if (seen.has(next)) continue;
-            seen.add(next);
-            out.push(next);
-          }
-          return out;
-        };
-
-        const nextNodes = state.nodes.map((n) => {
-          const next = finalMap.get(n.name);
-          if (!next) return n;
-          const record = n as unknown as Record<string, unknown>;
-          const originName =
-            typeof record["_originName"] === "string" && record["_originName"].trim()
-              ? String(record["_originName"])
-              : n.name;
-          return { ...record, name: next, _originName: originName } as unknown as ParsedNode;
-        });
-
-        const nextListenerPorts = (() => {
-          if (!state.listenerPorts || typeof state.listenerPorts !== "object") return state.listenerPorts;
-          let changed = false;
-          const out: Record<string, number> = { ...state.listenerPorts };
-          finalMap.forEach((nextName, oldName) => {
-            const port = out[oldName];
-            if (typeof port !== "number") return;
-            delete out[oldName];
-            out[nextName] = port;
-            changed = true;
-          });
-          return changed ? out : state.listenerPorts;
-        })();
-
-        const nextDialerProxyGroups = state.dialerProxyGroups.map((g) => ({
-          ...g,
-          relayNodes: replaceName(g.relayNodes),
-          targetNodes: replaceName(g.targetNodes),
-        }));
-
-        return {
-          nodes: nextNodes,
-          listenerPorts: nextListenerPorts,
-          dialerProxyGroups: nextDialerProxyGroups,
-        };
+        return applyNodeRenames(state, finalMap);
       });
     },
 

@@ -24,6 +24,54 @@ describe("node name references", () => {
     ]);
   });
 
+  it("follows each original node once per refresh, including when a second swap cancels the first", () => {
+    const first = composeNodeNameRenameMaps({}, { A: "B", B: "C" });
+    const second = composeNodeNameRenameMaps(first, { B: "C", C: "B" });
+    expect(second.get("A")).toBe("C");
+    expect(second.has("B")).toBe(false);
+    expect(composeNodeNameRenameMaps({ A: "B", B: "A" }, { A: "B", B: "A" }).size).toBe(0);
+  });
+
+  it("remaps overlapping refresh names once and retains dormant custom group overrides", () => {
+    const member = (name: string) => ({ kind: "node", name });
+    const lockedMembers = [{ kind: "node", sourceId: "s", originName: "A" }];
+    const config = {
+      listenerPorts: { A: 1000, B: 2000 },
+      dialerProxyGroups: [{ relayNodes: ["A", "B"], targetNodes: ["B", "A"] }],
+      proxyGroupAdvanced: { auto: { extraMembers: [member("A"), member("B")] } },
+      customProxyGroups: [
+        null,
+        { id: "plain" },
+        {
+          id: "custom",
+          advanced: {
+            excludedMembers: [member("B"), member("Offline")],
+            memberOrder: [member("A"), { kind: "direct" }, member("B")],
+            lockedMembers,
+          },
+        },
+      ],
+    };
+
+    const result = reconcileNodeNameReferences(config, { nodes: [node("B"), node("C")], renameMap: { A: "B", B: "C" } });
+    expect(result.listenerPorts).toEqual({ B: 1000, C: 2000 });
+    expect(result.dialerProxyGroups).toEqual([{ relayNodes: ["B", "C"], targetNodes: ["C", "B"] }]);
+    expect(result.proxyGroupAdvanced.auto.extraMembers).toEqual([member("B"), member("C")]);
+    expect(result.customProxyGroups).toEqual([
+      null,
+      { id: "plain" },
+      {
+        id: "custom",
+        advanced: {
+          excludedMembers: [member("C"), member("Offline")],
+          memberOrder: [member("B"), { kind: "direct" }, member("C")],
+          lockedMembers,
+        },
+      },
+    ]);
+    expect(reconcileNodeNameReferences(result, { nodes: [] }).customProxyGroups).toEqual(result.customProxyGroups);
+  });
+
   it("reconciles listener, dialer, and advanced node references", () => {
     const config = {
       untouched: true,
@@ -166,7 +214,7 @@ describe("node name references", () => {
         )
       )
     ).toEqual([
-      ["Old", "Final"],
+      ["Old", "Middle"],
       ["Middle", "Final"],
       ["Shared", "Existing"],
     ]);

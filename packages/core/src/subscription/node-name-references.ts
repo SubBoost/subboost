@@ -5,7 +5,8 @@ import { getValidDialerRelayGroupNames } from "./dialer-relay-group-names";
 export type NodeNameRenameMap = ReadonlyMap<string, string> | Readonly<Record<string, string>>;
 
 type ReconcileNodeNameReferencesOptions = {
-  nodes: ParsedNode[];
+  // Refresh supplies the full snapshot for pruning. A manual rename leaves unrelated references intact.
+  nodes?: ParsedNode[];
   renameMap?: NodeNameRenameMap;
 };
 
@@ -25,18 +26,7 @@ function toRenameMap(value?: NodeNameRenameMap): Map<string, string> {
   return out;
 }
 
-function resolveRenamedNodeName(name: string, renameMap: ReadonlyMap<string, string>): string {
-  let current = name;
-  const visited = new Set<string>();
-  while (!visited.has(current)) {
-    visited.add(current);
-    const next = renameMap.get(current);
-    if (!next) break;
-    current = next;
-  }
-  return current;
-}
-
+// Each map represents simultaneous renames. Only follow a name across distinct refresh steps.
 export function composeNodeNameRenameMaps(
   existing?: NodeNameRenameMap,
   next?: NodeNameRenameMap
@@ -46,13 +36,11 @@ export function composeNodeNameRenameMaps(
   const out = new Map<string, string>();
 
   for (const [from, to] of existingMap) {
-    const resolved = resolveRenamedNodeName(resolveRenamedNodeName(to, existingMap), nextMap);
+    const resolved = nextMap.get(to) ?? to;
     if (from !== resolved) out.set(from, resolved);
   }
   for (const [from, to] of nextMap) {
-    if (out.has(from)) continue;
-    const resolved = resolveRenamedNodeName(to, nextMap);
-    out.set(from, resolved);
+    if (!existingMap.has(from)) out.set(from, to);
   }
 
   return out;
@@ -61,7 +49,7 @@ export function composeNodeNameRenameMaps(
 function remapNameList(
   value: unknown,
   renameMap: ReadonlyMap<string, string>,
-  availableNames: ReadonlySet<string>,
+  availableNames: ReadonlySet<string> | undefined,
   options: { keepDirect?: boolean; preservedNames?: ReadonlySet<string> } = {}
 ): unknown {
   if (!Array.isArray(value)) return value;
@@ -84,8 +72,8 @@ function remapNameList(
       seenNames.add(name);
       continue;
     }
-    const nextName = resolveRenamedNodeName(name, renameMap);
-    if (!availableNames.has(nextName) || seenNames.has(nextName)) continue;
+    const nextName = renameMap.get(name) ?? name;
+    if ((availableNames && !availableNames.has(nextName)) || seenNames.has(nextName)) continue;
     seenNames.add(nextName);
     out.push(nextName);
   }
@@ -95,7 +83,7 @@ function remapNameList(
 function remapAdvancedMemberList(
   value: unknown,
   renameMap: ReadonlyMap<string, string>,
-  availableNames: ReadonlySet<string>
+  availableNames?: ReadonlySet<string>
 ): unknown {
   if (!Array.isArray(value)) return value;
   const out: unknown[] = [];
@@ -105,40 +93,43 @@ function remapAdvancedMemberList(
       out.push(item);
       continue;
     }
-    const nextName = resolveRenamedNodeName(item.name.trim(), renameMap);
-    if (!nextName || !availableNames.has(nextName) || seenNodeNames.has(nextName)) continue;
+    const name = item.name.trim();
+    const nextName = renameMap.get(name) ?? name;
+    if (!nextName || (availableNames && !availableNames.has(nextName)) || seenNodeNames.has(nextName)) continue;
     seenNodeNames.add(nextName);
     out.push(nextName === item.name ? item : { ...item, name: nextName });
   }
   return out;
 }
 
-function remapProxyGroupAdvanced(
+function remapAdvanced(
   value: unknown,
   renameMap: ReadonlyMap<string, string>,
-  availableNames: ReadonlySet<string>
+  availableNames?: ReadonlySet<string>
 ): unknown {
   if (!isRecord(value)) return value;
-  return Object.fromEntries(
-    Object.entries(value).map(([groupId, rawAdvanced]) => {
-      if (!isRecord(rawAdvanced)) return [groupId, rawAdvanced];
-      return [
-        groupId,
-        {
-          ...rawAdvanced,
-          ...(Object.hasOwn(rawAdvanced, "extraMembers")
-            ? { extraMembers: remapAdvancedMemberList(rawAdvanced.extraMembers, renameMap, availableNames) }
-            : {}),
-          ...(Object.hasOwn(rawAdvanced, "excludedMembers")
-            ? { excludedMembers: remapAdvancedMemberList(rawAdvanced.excludedMembers, renameMap, availableNames) }
-            : {}),
-          ...(Object.hasOwn(rawAdvanced, "memberOrder")
-            ? { memberOrder: remapAdvancedMemberList(rawAdvanced.memberOrder, renameMap, availableNames) }
-            : {}),
-        },
-      ];
-    })
-  );
+  const advanced = { ...value };
+  for (const key of ["extraMembers", "excludedMembers", "memberOrder"]) {
+    if (Object.hasOwn(value, key)) advanced[key] = remapAdvancedMemberList(value[key], renameMap, availableNames);
+  }
+  return advanced;
+}
+
+function remapListenerPorts(
+  value: unknown,
+  renameMap: ReadonlyMap<string, string>,
+  availableNames?: ReadonlySet<string>
+): unknown {
+  if (!isRecord(value)) return value;
+  const ports = new Map<string, number>();
+  for (const [name, port] of Object.entries(value)) {
+    const nextName = renameMap.get(name) ?? name;
+    if (availableNames && !availableNames.has(nextName)) continue;
+    if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) continue;
+    // A stale port at the destination must not overwrite the renamed node's port.
+    if (name !== nextName || !ports.has(nextName)) ports.set(nextName, port);
+  }
+  return Object.fromEntries(ports);
 }
 
 export function reconcileNodeNameReferences<T extends object>(
@@ -147,7 +138,7 @@ export function reconcileNodeNameReferences<T extends object>(
 ): T {
   const rawConfig = config as Record<string, unknown>;
   const renameMap = toRenameMap(options.renameMap);
-  const availableNames = new Set(options.nodes.map((node) => node.name.trim()).filter(Boolean));
+  const availableNames = options.nodes && new Set(options.nodes.map((node) => node.name.trim()).filter(Boolean));
   const template =
     rawConfig.template === "minimal" || rawConfig.template === "standard" || rawConfig.template === "full"
       ? rawConfig.template
@@ -156,20 +147,7 @@ export function reconcileNodeNameReferences<T extends object>(
     defaultEnabledGroups: buildDefaultUserConfig(template).enabledGroups,
   });
 
-  const listenerPorts = isRecord(rawConfig.listenerPorts)
-    ? Object.fromEntries(
-        Object.entries(rawConfig.listenerPorts)
-          .map(([name, port]) => [resolveRenamedNodeName(name, renameMap), port] as const)
-          .filter(
-            ([name, port]) =>
-              availableNames.has(name) &&
-              typeof port === "number" &&
-              Number.isInteger(port) &&
-              port >= 1 &&
-              port <= 65535
-          )
-      )
-    : rawConfig.listenerPorts;
+  const listenerPorts = remapListenerPorts(rawConfig.listenerPorts, renameMap, availableNames);
 
   const dialerProxyGroups = Array.isArray(rawConfig.dialerProxyGroups)
     ? rawConfig.dialerProxyGroups.map((rawGroup) => {
@@ -189,8 +167,20 @@ export function reconcileNodeNameReferences<T extends object>(
     ...rawConfig,
     ...(Object.hasOwn(rawConfig, "listenerPorts") ? { listenerPorts } : {}),
     ...(Object.hasOwn(rawConfig, "dialerProxyGroups") ? { dialerProxyGroups } : {}),
-    ...(Object.hasOwn(rawConfig, "proxyGroupAdvanced")
-      ? { proxyGroupAdvanced: remapProxyGroupAdvanced(rawConfig.proxyGroupAdvanced, renameMap, availableNames) }
-      : {}),
+    ...(isRecord(rawConfig.proxyGroupAdvanced) && {
+      proxyGroupAdvanced: Object.fromEntries(
+        Object.entries(rawConfig.proxyGroupAdvanced).map(([id, advanced]) =>
+          [id, remapAdvanced(advanced, renameMap, availableNames)]
+        )
+      ),
+    }),
+    // Custom group overrides can refer to temporarily absent nodes.
+    ...(renameMap.size > 0 && Array.isArray(rawConfig.customProxyGroups) && {
+      customProxyGroups: rawConfig.customProxyGroups.map((group) =>
+        isRecord(group) && isRecord(group.advanced)
+          ? { ...group, advanced: remapAdvanced(group.advanced, renameMap) }
+          : group
+      ),
+    }),
   } as T;
 }
