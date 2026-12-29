@@ -545,12 +545,16 @@ export function ProxyGroupsCustomGroupsPanel({
             groupType={settingsGroup.groupType}
             strategy={settingsGroup.strategy}
             testUrl={settingsGroup.advanced?.testUrl}
+            hidden={settingsGroup.advanced?.hidden}
             listenerTarget={target}
             listenerBinding={findGroupListenerBinding(groupListeners, target)}
             conflictState={listenerConflictState}
-            onSave={({ groupType, strategy, listener, testUrl }) => {
+            onSave={({ groupType, strategy, listener, testUrl, hidden }) => {
+              const advanced = settingsGroup.advanced;
               updateCustomProxyGroup(settingsGroup.id, {
-                ...(testUrl !== settingsGroup.advanced?.testUrl ? { advanced: { ...settingsGroup.advanced, testUrl } } : {}),
+                ...(testUrl !== advanced?.testUrl || hidden !== (advanced?.hidden === true)
+                  ? { advanced: { ...advanced, testUrl, hidden } }
+                  : {}),
                 groupType: groupType as ProxyGroupGroupType,
                 ...(groupType === "load-balance"
                   ? { strategy: strategy ?? settingsGroup.strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY }

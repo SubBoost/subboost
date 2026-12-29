@@ -108,7 +108,7 @@ describe("useSubscriptionLink", () => {
     resetHookState();
     useUIStore.setState({ savedDraftSignature: null });
     mocks.bag.storeState = {
-      proxyGroupAdvanced: { auto: { includeRegex: "Fast" } },
+      proxyGroupAdvanced: { auto: { includeRegex: "Fast", hidden: true } },
       proxyGroupAdvancedModeEnabled: true,
       proxyGroupOrder: ["select", "auto"],
       nodeNameFilter: { enabled: false, excludeRegexes: [] },
@@ -246,14 +246,16 @@ describe("useSubscriptionLink", () => {
 
   it("saves a normalized subscription payload and tracks success", async () => {
     const adapter = makeAdapter();
-    let hook = useRenderedHook({ subscriptionAdapter: adapter });
+    const customProxyGroups = [{ id: "c", name: "Custom", emoji: "", groupType: "select", advanced: { hidden: true } }];
+    const dialerProxyGroups = [{ id: "d", name: "Relay", type: "select", relayNodes: ["DIRECT"], targetNodes: [], hidden: true }];
+    const settings = { subscriptionAdapter: adapter, customProxyGroups, dialerProxyGroups };
+    let hook = useRenderedHook(settings);
     hook.setSubscriptionName(" My Sub ");
     hook.setAutoUpdateEnabled(true);
     hook.setAutoUpdateHours(24);
-    hook = useRenderedHook({ subscriptionAdapter: adapter });
-
+    hook = useRenderedHook(settings);
     await hook.handleCreateSubscription();
-    hook = useRenderedHook({ subscriptionAdapter: adapter });
+    hook = useRenderedHook(settings);
 
     expect(adapter.saveSubscription).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -274,7 +276,9 @@ describe("useSubscriptionLink", () => {
                 subscriptionUserInfo: { upload: 2_048, download: 1_024, total: 4_096 },
               }),
             ],
-            proxyGroupAdvanced: { auto: { includeRegex: "Fast" } },
+            proxyGroupAdvanced: { auto: { includeRegex: "Fast", hidden: true } },
+            customProxyGroups,
+            dialerProxyGroups,
             proxyGroupAdvancedModeEnabled: true,
             listenerPorts: { "Node A": 41000 },
             groupListeners: [{ id: "gl-1", target: { kind: "module", id: "auto" }, port: 7891 }],

@@ -347,6 +347,11 @@ function parseCustomProxyGroups(value: unknown): { ok: true; value: CustomProxyG
     if (!strategy.ok) return strategy;
     const enabled = parseOptionalBoolean(item.enabled, "customProxyGroups.enabled");
     if (!enabled.ok) return enabled;
+    const hidden = parseOptionalBoolean(
+      isRecord(item.advanced) ? item.advanced.hidden : undefined,
+      "customProxyGroups.advanced.hidden"
+    );
+    if (!hidden.ok) return hidden;
     if (item.memberSource !== undefined && item.memberSource !== "filtered-nodes") {
       return invalid("customProxyGroups.memberSource 无效");
     }
@@ -383,6 +388,11 @@ function parseProxyGroupAdvanced(
   for (const [moduleId, rawConfig] of Object.entries(value)) {
     const id = moduleId.trim();
     if (!BUILTIN_MODULE_IDS.has(id)) return invalid("proxyGroupAdvanced 包含未知代理组");
+    const hidden = parseOptionalBoolean(
+      isRecord(rawConfig) ? rawConfig.hidden : undefined,
+      `proxyGroupAdvanced.${id}.hidden`
+    );
+    if (!hidden.ok) return hidden;
     out[id] = normalizeProxyGroupAdvancedConfig(rawConfig);
   }
   return { ok: true, value: out };
@@ -449,6 +459,8 @@ function parseDialerProxyGroups(value: unknown): { ok: true; value: DialerProxyG
     if (groupTestUrl && !groupTestUrl.ok) return groupTestUrl;
     const enabled = parseOptionalBoolean(item.enabled, "dialerProxyGroups.enabled");
     if (!enabled.ok) return enabled;
+    const hidden = parseOptionalBoolean(item.hidden, "dialerProxyGroups.hidden");
+    if (!hidden.ok) return hidden;
     out.push({
       id: id.value,
       name: name.value,
@@ -458,6 +470,7 @@ function parseDialerProxyGroups(value: unknown): { ok: true; value: DialerProxyG
         : {}),
       relayNodes: relayNodes.value,
       targetNodes: targetNodes.value,
+      ...(hidden.value ? { hidden: true } : {}),
       ...(groupTestUrl?.ok ? { testUrl: groupTestUrl.value } : {}),
       ...(enabled.value !== undefined ? { enabled: enabled.value } : {}),
     });

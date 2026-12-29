@@ -13,6 +13,7 @@ import type {
 export interface DialerProxyGroup {
   id: string;
   enabled?: boolean; // 默认启用；停用后不会写入配置
+  hidden?: boolean; // 仅影响客户端显示
   name: string; // 组名，如 "美国中转"
   relayNodes: string[]; // 用于中转的节点名称列表
   type: ProxyGroupGroupType; // 组类型

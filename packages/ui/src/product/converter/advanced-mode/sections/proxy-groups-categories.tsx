@@ -615,11 +615,13 @@ export function ProxyGroupsCategories() {
             groupType={(advancedConfig.groupType ?? settingsModule.groupType) as ProxyGroupGroupType}
             strategy={advancedConfig.strategy}
             testUrl={advancedConfig.testUrl}
+            hidden={advancedConfig.hidden}
             listenerTarget={target}
             listenerBinding={findGroupListenerBinding(groupListeners, target)}
             conflictState={listenerConflictState}
-            onSave={({ groupType, strategy, listener, testUrl }) => {
+            onSave={({ groupType, strategy, listener, testUrl, hidden }) => {
               updateProxyGroupAdvanced(settingsModule.id, {
+                hidden,
                 testUrl,
                 groupType,
                 ...(groupType === "load-balance"

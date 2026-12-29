@@ -89,11 +89,13 @@ describe("createTemplateActions", () => {
       template: "full",
       enabledProxyGroups: ["select", "ai", "google"],
       hiddenProxyGroups: [" ai ", "missing", "", "ai"],
+      proxyGroupAdvanced: { select: { hidden: true } },
       customProxyGroups: [
         {
           id: "custom-group-1",
           name: "Custom Group",
           emoji: "",
+          advanced: { hidden: true },
           groupType: "select",
         },
       ],
@@ -112,7 +114,7 @@ describe("createTemplateActions", () => {
       cnIpNoResolve: false,
       experimentalCnUseCnRuleSet: true,
       dialerProxyGroups: [
-        { id: "dialer-1", enabled: true, name: "Relay", relayNodes: ["Node A"], type: "url-test", targetNodes: ["Node B"] },
+        { id: "dialer-1", enabled: true, hidden: true, name: "Relay", relayNodes: ["Node A"], type: "url-test", targetNodes: ["Node B"] },
       ],
       proxyGroupNameOverrides: { google: "Google" },
       dnsYaml: "dns: {}",
@@ -129,12 +131,13 @@ describe("createTemplateActions", () => {
       template: "full",
       enabledProxyGroups: ["select", "google"],
       hiddenProxyGroups: ["ai"],
+      proxyGroupAdvanced: { select: { hidden: true } },
       customProxyGroups: [
         {
           id: "custom-group-1",
           name: "Custom Group",
           emoji: "",
-          advanced: {},
+          advanced: { hidden: true },
           groupType: "select",
         },
       ],

@@ -30,6 +30,7 @@ import {
 } from "./group-listener-settings";
 
 export interface GroupAdvancedSettingsValue {
+  hidden: boolean;
   testUrl?: string;
   groupType: ProxyGroupGroupType;
   strategy?: LoadBalanceStrategy;
@@ -37,6 +38,7 @@ export interface GroupAdvancedSettingsValue {
 }
 
 interface GroupAdvancedSettingsDialogProps {
+  hidden?: boolean;
   testUrl?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -50,13 +52,14 @@ interface GroupAdvancedSettingsDialogProps {
 }
 
 /**
- * 策略组统一高级设置弹窗：组类型、负载均衡策略（仅 load-balance）、监听端口。
+ * 策略组统一高级设置弹窗，管理策略、客户端显示和监听端口。
  * 保存/取消语义：所有修改保存前只存在于本地 state，取消不落任何变更。
  */
 export function GroupAdvancedSettingsDialog({
   open,
   onOpenChange,
   groupName,
+  hidden,
   groupType,
   strategy,
   testUrl,
@@ -77,18 +80,20 @@ export function GroupAdvancedSettingsDialog({
   const [draftTestUrl, setDraftTestUrl] = React.useState(testUrl ?? "");
   const sharedHealthChecks = useConfigStore((state) => state.sharedHealthChecks);
   const [draftSharedHealthChecks, setDraftSharedHealthChecks] = React.useState(sharedHealthChecks);
+  const [draftHidden, setDraftHidden] = React.useState(hidden === true);
 
   // 每次打开时从当前配置重建草稿，丢弃上次未保存的修改
   React.useEffect(() => {
     if (!open) return;
     setDraftType(groupType);
+    setDraftHidden(hidden === true);
     setDraftTestUrl(testUrl ?? "");
     setDraftSharedHealthChecks(sharedHealthChecks);
     setDraftStrategy(strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY);
     setListenerOn(Boolean(listenerBinding && listenerBinding.enabled !== false));
     setPortInput(listenerBinding ? String(listenerBinding.port) : "");
     setAllowLan(listenerBinding?.allowLan === true);
-  }, [open, groupType, strategy, testUrl, listenerBinding, sharedHealthChecks]);
+  }, [open, groupType, strategy, testUrl, listenerBinding, sharedHealthChecks, hidden]);
 
   // 开关关闭=暂停（保留配置不生成），端口只需格式合法、无需无冲突（与生成器一致）
   const portCheck = React.useMemo(
@@ -105,6 +110,7 @@ export function GroupAdvancedSettingsDialog({
   const handleSave = () => {
     if (!canSave) return;
     onSave({
+      hidden: draftHidden,
       groupType: draftType,
       testUrl: draftTestUrl.trim() || undefined,
       ...(draftType === "load-balance" ? { strategy: draftStrategy } : {}),
@@ -146,6 +152,17 @@ export function GroupAdvancedSettingsDialog({
                 onCheckedChange={setDraftSharedHealthChecks} appearance="plain" density="compact" />
             </div>
           )}
+
+          <div className="rounded-xl border border-ink/10 bg-ink/[0.025] p-3">
+            <SwitchField
+              label="在客户端隐藏"
+              description="需客户端支持，隐藏后此组仍可正常使用。"
+              appearance="plain"
+              checked={draftHidden}
+              onCheckedChange={setDraftHidden}
+              density="compact"
+            />
+          </div>
 
           <div className="space-y-3 rounded-xl border border-ink/10 bg-ink/[0.025] p-3">
             <SwitchField

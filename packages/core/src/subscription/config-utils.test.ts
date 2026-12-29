@@ -3,7 +3,7 @@ import {
   buildGenerateOptionsFromConfig,
   getEffectiveTestOptions,
 } from "./config-utils";
-import { generateClashConfig } from "@subboost/core/generator";
+import { generateClashConfig, generateClashYaml } from "@subboost/core/generator";
 import type { ParsedNode } from "@subboost/core/types/node";
 
 function node(patch: Partial<ParsedNode> = {}): ParsedNode {
@@ -20,6 +20,39 @@ function node(patch: Partial<ParsedNode> = {}): ParsedNode {
 }
 
 describe("subscription config utils", () => {
+  it("keeps hidden groups in the saved order and preserves their references", () => {
+    const options = (hidden?: unknown) => buildGenerateOptionsFromConfig({
+      enabledGroups: ["select", "auto", "ad"],
+      proxyGroupAdvanced: { auto: { hidden }, ad: { hidden } },
+      customProxyGroups: [
+        { id: "c", name: "Custom", groupType: "select", advanced: { hidden } },
+        { id: "off", name: "Disabled", groupType: "select", enabled: false, advanced: { hidden } },
+      ],
+      dialerProxyGroups: [
+        { id: "d", name: "Relay", type: "fallback", relayNodes: ["DIRECT"], targetNodes: ["Node"], hidden },
+      ],
+      proxyGroupOrder: ["custom:c", "dialer:d", "module:auto", "module:select", "module:ad"],
+      customRules: [{ type: "DOMAIN", value: "local.subboost.test", target: { kind: "custom", id: "c" } }],
+    }, { nodes: [node({ server: "local.subboost.test" })] });
+
+    const baseline = generateClashConfig(options());
+    const config = generateClashConfig(options(true));
+    expect(config["proxy-groups"]).toMatchObject([
+      { name: "Custom", hidden: true },
+      { name: "Relay", hidden: true },
+      { name: "⚡ 自动选择", hidden: true },
+      { name: "🚀 节点选择", proxies: expect.arrayContaining(["⚡ 自动选择"]) },
+      { type: "select", hidden: true },
+    ]);
+    expect(config.proxies?.[0]).toHaveProperty("dialer-proxy", "Relay");
+    expect(config.rules).toContain("DOMAIN,local.subboost.test,Custom");
+    expect(config.rules).toEqual(baseline.rules);
+    expect(generateClashYaml(options(true)).match(/hidden: true/g)).toHaveLength(4);
+    for (const value of [undefined, false, "true"]) {
+      expect(generateClashYaml(options(value))).not.toContain("hidden:");
+    }
+  });
+
   it("normalizes effective test options with guarded fallbacks", () => {
     expect(getEffectiveTestOptions({ testUrl: " https://cp.cloudflare.com ", testInterval: 120 })).toEqual({
       testUrl: "https://cp.cloudflare.com",

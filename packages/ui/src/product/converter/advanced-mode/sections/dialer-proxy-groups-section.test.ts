@@ -429,15 +429,18 @@ describe("DialerProxyGroupsSection", () => {
     expect(stopSettingsClick).toHaveBeenCalled();
     expect(stateMock.setters[7]).toHaveBeenCalledWith("g-a");
 
+    mocks.store.dialerProxyGroups = [{ ...groupA, hidden: true }, groupB];
     renderSection({ 0: new Set(["g-a"]), 7: "g-a" });
     const settingsDialog = mocks.captures.settingsDialogs[0];
     expect(settingsDialog.groupName).toBe("Group A");
-    settingsDialog.onSave({ groupType: "url-test", listener: null });
-    expect(mocks.store.updateDialerProxyGroup).toHaveBeenCalledWith("g-a", { type: "url-test", strategy: undefined });
+    expect(settingsDialog.hidden).toBe(true);
+    settingsDialog.onSave({ groupType: "url-test", listener: null, hidden: true });
+    expect(mocks.store.updateDialerProxyGroup).toHaveBeenCalledWith("g-a", { type: "url-test", strategy: undefined, hidden: true });
     expect(mocks.store.setGroupListener).toHaveBeenCalledWith({ kind: "dialer", id: "g-a" }, null);
 
-    settingsDialog.onSave({ groupType: "load-balance", strategy: "round-robin", listener: null });
+    settingsDialog.onSave({ groupType: "load-balance", strategy: "round-robin", listener: null, hidden: false });
     expect(mocks.store.updateDialerProxyGroup).toHaveBeenCalledWith("g-a", { type: "load-balance", strategy: "round-robin" });
+    expect(mocks.store.updateDialerProxyGroup.mock.lastCall[1]).toHaveProperty("hidden", undefined);
 
     mocks.captures.switches[1].onCheckedChange(true);
     expect(mocks.store.updateDialerProxyGroup).toHaveBeenCalledWith("g-b", {
