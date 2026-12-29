@@ -181,6 +181,15 @@ function ensureUniqueProxyNames(nodes: ParsedNode[]): ParsedNode[] {
   });
 }
 
+function hasGroupOverridesBeyondVisibility(groups: Record<string, ProxyGroupAdvancedConfig>): boolean {
+  return Object.entries(groups).some(([id, advanced]) => {
+    // 保存显示设置时，弹窗也会提交当前组类型。
+    const { hidden: _hidden, groupType, ...overrides } = advanced ?? {};
+    return Object.keys(overrides).length > 0 ||
+      (groupType !== undefined && groupType !== PROXY_GROUP_MODULES.find((module) => module.id === id)?.groupType);
+  });
+}
+
 /**
  * 生成完整的 Clash 配置
  */
@@ -260,7 +269,7 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     !dialerProxyGroups.length &&
     !customProxyGroups.length &&
     !customRuleSets.length &&
-    !Object.keys(proxyGroupAdvanced).length &&
+    !hasGroupOverridesBeyondVisibility(proxyGroupAdvanced) &&
     !Object.keys(builtinRuleEdits ?? {}).length;
   const seenConnections = new Set<string>();
   const outputCandidates = canCleanConnections ? supportedNodes.filter((node) => {

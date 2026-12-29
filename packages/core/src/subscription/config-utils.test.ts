@@ -20,6 +20,20 @@ function node(patch: Partial<ParsedNode> = {}): ParsedNode {
 }
 
 describe("subscription config utils", () => {
+  it("deduplicates connections for a visibility-only override in saved subscriptions", () => {
+    const nodes = ["A", "B"].map((name) => ({
+      ...node({ name, server: "local.subboost.test" }), _originName: name, _sourceIds: ["one"],
+    }));
+    const render = (auto: Record<string, unknown>) => generateClashYaml(buildGenerateOptionsFromConfig({
+      enabledGroups: ["auto"], proxyGroupAdvanced: { auto },
+    }, { nodes }));
+    const baseline = render({});
+    expect(render({ hidden: true }).replace("    hidden: true\n", "")).toBe(baseline);
+    expect(render({ groupType: "url-test" })).toBe(baseline);
+    expect(render({ groupType: "select" })).toContain('name: "B"');
+    expect(render({ includeRegex: "^B$" })).toContain('name: "B"');
+  });
+
   it("keeps hidden groups in the saved order and preserves their references", () => {
     const options = (hidden?: unknown) => buildGenerateOptionsFromConfig({
       enabledGroups: ["select", "auto", "ad"],

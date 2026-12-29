@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-groups";
+import { loadMihomoYaml } from "@subboost/core/config/yaml-schema";
+import { computeGeneratedYamlResult } from "../generated-yaml";
 import { buildGeneratedRuleEntries, resolveAppliedRuleOrder } from "@subboost/core/generator/rules";
 import { initialState, type ConfigState } from "../definitions";
 import type { SetAndGenerateConfig, StoreState } from "../store-types";
@@ -116,6 +118,24 @@ describe("createProxyGroupActions", () => {
 
     expect(duplicateHarness.getState().hiddenProxyGroups).toEqual(["ai"]);
     expect(duplicateHarness.getState().enabledProxyGroups).toEqual(["select"]);
+  });
+
+  it("changes only the hidden flag when saving the default type with duplicate connections", () => {
+    const nodes = ["A", "B"].map((name) => ({
+      name, _originName: name, _sourceIds: ["one"], type: "socks5", server: "local.subboost.test", port: 1080,
+    }));
+    const { actions, getState } = createHarness({ nodes, enabledProxyGroups: ["select"] });
+    const render = () => computeGeneratedYamlResult(getState()).yaml;
+    const baseline = render();
+    expect(loadMihomoYaml(baseline)).toMatchObject({ proxies: [{ name: "A" }] });
+    actions.updateProxyGroupAdvanced("select", { hidden: true, groupType: "select" });
+    const hidden = render();
+    expect(hidden).toContain("hidden: true");
+    expect(hidden.replace("    hidden: true\n", "")).toBe(baseline);
+    actions.updateProxyGroupAdvanced("select", { hidden: false, groupType: "select" });
+    expect(render()).toBe(baseline);
+    actions.updateProxyGroupAdvanced("select", { hidden: true, memberOrder: [{ kind: "node", name: "B" }] });
+    expect(loadMihomoYaml(render())).toMatchObject({ proxies: [{ name: "A" }, { name: "B" }] });
   });
 
   it("updates advanced config for builtin proxy groups", () => {
