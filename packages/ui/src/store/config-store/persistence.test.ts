@@ -79,7 +79,7 @@ describe("config store persistence", () => {
   });
 
   it("defaults missing or malformed node-name filter data", () => {
-    expect(CONFIG_DRAFT_STORAGE_VERSION).toBe(12);
+    expect(CONFIG_DRAFT_STORAGE_VERSION).toBe(13);
     expect(normalizePersistedConfigState({}).nodeNameFilter).toEqual(
       DEFAULT_NODE_NAME_FILTER_CONFIG
     );

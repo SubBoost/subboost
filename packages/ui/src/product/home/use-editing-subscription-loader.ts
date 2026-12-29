@@ -3,6 +3,8 @@
 import * as React from "react";
 import type { SubscriptionSource } from "@subboost/ui/store/config-store";
 import type { ParsedNode } from "@subboost/core/types/node";
+import { createDeletedNodeMatcher, isDeletedNodeSnapshot } from "@subboost/core/subscription/source-node-refresh";
+import { getBuiltinTemplateId, isBuiltinTemplateId } from "@subboost/core/templates/builtin";
 import type { EditingSubscriptionLoaderOptions } from "./editing-subscription-types";
 import { normalizePersistedRuleOrder } from "@subboost/core/generator/rules";
 import { ensureCustomRulesHaveIds } from "@subboost/core/rules/custom-rule-utils";
@@ -20,7 +22,7 @@ import {
   type NodeNameFilterConfig,
 } from "@subboost/core/subscription/node-name-filter";
 import { useConfigStore } from "@subboost/ui/store/config-store";
-import { initialState } from "@subboost/ui/store/config-store/definitions";
+import { initialState, type ConfigState } from "@subboost/ui/store/config-store/definitions";
 import { captureAuthConfigHandoff } from "@subboost/ui/store/config-store/auth-handoff";
 import { toast } from "@subboost/ui/components/ui/toaster";
 import { markDraftSaved } from "./unsaved-prompt";
@@ -30,6 +32,34 @@ import {
   getNodeOriginName,
   getNodeSourceIds,
 } from "./editing-subscription-node-sources";
+
+function readDeletedNodes(value: unknown): ConfigState["deletedNodes"] {
+  if (!Array.isArray(value)) return [];
+  const result: ConfigState["deletedNodes"] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const record = item as Record<string, unknown>;
+    const snapshot = isDeletedNodeSnapshot(record.node) ? record.node : undefined;
+    const originName = typeof record.originName === "string" && record.originName.trim()
+      ? record.originName.trim()
+      : snapshot && getNodeOriginName(snapshot).trim();
+    if (!originName) continue;
+    const name = typeof record.name === "string" && record.name.trim() ? record.name.trim() : snapshot?.name ?? originName;
+    const entry: ConfigState["deletedNodes"][number] = { originName, name };
+    if (snapshot) {
+      entry.node = snapshot;
+      if (Array.isArray(record.groupMemberships)) entry.groupMemberships = record.groupMemberships;
+      const port = record.listenerPort;
+      if (typeof port === "number" && Number.isInteger(port) && port > 0 && port <= 65535) entry.listenerPort = port;
+      for (const key of ["dialerRelayGroupIds", "dialerTargetGroupIds"] as const) {
+        const ids = record[key];
+        if (Array.isArray(ids)) entry[key] = ids.filter((id): id is string => typeof id === "string");
+      }
+    }
+    result.push(entry);
+  }
+  return result;
+}
 
 export function useEditingSubscriptionLoader({
   editSubscriptionId,
@@ -125,51 +155,23 @@ export function useEditingSubscriptionLoader({
         const cfg = sub.config && typeof sub.config === "object" ? (sub.config as Record<string, unknown>) : {};
         const subscriptionInfoFromRecord = normalizeSubscriptionUserInfo((sub as any).subscriptionInfo);
         const hasSubscriptionInfoFromRecord = hasSubscriptionUserInfo(subscriptionInfoFromRecord);
-        const deletedNodesFromCfg = Array.isArray((cfg as any).deletedNodes)
-          ? ((cfg as any).deletedNodes as unknown[])
-            .map((item) => {
-              if (!item || typeof item !== "object") return null;
-              const originName = (item as any).originName;
-              const name = (item as any).name;
-              if (typeof originName !== "string" || !originName.trim()) return null;
-              const normalizedOriginName = originName.trim();
-              const normalizedName = typeof name === "string" && name.trim() ? name.trim() : normalizedOriginName;
-              return { originName: normalizedOriginName, name: normalizedName };
-            })
-            .filter(Boolean) as Array<{ originName: string; name: string }>
-          : [];
-        const deletedNodeNamesFromCfg = Array.isArray((cfg as any).deletedNodeNames)
-          ? ((cfg as any).deletedNodeNames as unknown[])
-            .filter((n: unknown) => typeof n === "string" && n.trim())
-            .map((n: unknown) => String(n).trim())
-          : [];
-
-        const deletedNodeNamesMerged = (() => {
-          const out: string[] = [];
-          const seen = new Set<string>();
-          for (const item of deletedNodesFromCfg) {
-            const name = item.originName.trim();
-            if (!name || seen.has(name)) continue;
-            seen.add(name);
-            out.push(name);
+        const deletedNodesFromCfg = readDeletedNodes(cfg.deletedNodes);
+        const deletedNames = new Set(deletedNodesFromCfg.map((item) => item.originName));
+        if (Array.isArray(cfg.deletedNodeNames)) {
+          for (const name of cfg.deletedNodeNames) {
+            if (typeof name === "string" && name.trim()) deletedNames.add(name.trim());
           }
-          for (const raw of deletedNodeNamesFromCfg) {
-            const name = raw.trim();
-            if (!name || seen.has(name)) continue;
-            seen.add(name);
-            out.push(name);
+        }
+        const deletedNodeNamesMerged = Array.from(deletedNames);
+        const isDeleted = createDeletedNodeMatcher(loadedNodes, deletedNodeNamesMerged, deletedNodesFromCfg, { saved: true });
+        const filteredLoadedNodes = loadedNodes.filter((node) => !isDeleted(node));
+        if (!deletedNodesFromCfg.length && deletedNames.size) {
+          // Avoid turning an ambiguous legacy marker into a specific display name on the next save.
+          const liveOrigins = new Set(filteredLoadedNodes.map(getNodeOriginName));
+          for (const originName of deletedNames) {
+            if (!liveOrigins.has(originName)) deletedNodesFromCfg.push({ originName, name: originName });
           }
-          return out;
-        })();
-
-        const deletedOriginNameSet = new Set<string>(deletedNodeNamesMerged);
-        const filteredLoadedNodes =
-          deletedOriginNameSet.size > 0
-            ? loadedNodes.filter((node) => {
-              const origin = getNodeOriginName(node);
-              return !deletedOriginNameSet.has(origin);
-            })
-            : loadedNodes;
+        }
 
         // 优先从 config.sources 恢复用户当时的“输入源”（保留 YAML/节点链接/多个 URL 的顺序）
         // 若订阅记录尚未保存 sources，则仅按 urls 重建，避免插入空白 YAML/#nodes 导致顺序错乱。
@@ -346,14 +348,10 @@ export function useEditingSubscriptionLoader({
             : rebuiltSourcesFromUrls;
         const rebuiltSources = (() => {
           if (!hasSubscriptionInfoFromRecord) return rebuiltSourcesBase;
-          const urlSources = rebuiltSourcesBase.filter((s) => s.type === "url");
-          if (urlSources.length !== 1) return rebuiltSourcesBase;
-          const targetId = urlSources[0]?.id;
-          return rebuiltSourcesBase.map((s) =>
-            s.id === targetId && !hasSubscriptionUserInfo(s.subscriptionUserInfo)
-              ? { ...s, subscriptionUserInfo: subscriptionInfoFromRecord }
-              : s
-          );
+          const [only] = rebuiltSourcesBase;
+          if (rebuiltSourcesBase.length !== 1 || only.type !== "url" ||
+            hasSubscriptionUserInfo(only.subscriptionUserInfo)) return rebuiltSourcesBase;
+          return [{ ...only, subscriptionUserInfo: subscriptionInfoFromRecord }];
         })();
 
         const hydratedNodes = ensureNodesHaveValidSourceIds(filteredLoadedNodes, rebuiltSources, {
@@ -509,10 +507,12 @@ export function useEditingSubscriptionLoader({
           }
           return out;
         })();
-        const appliedTemplateIdFromCfg =
-          typeof cfg.appliedTemplateId === "string" && cfg.appliedTemplateId.trim()
-            ? (cfg.appliedTemplateId as string)
-            : null;
+        const savedTemplateId = typeof cfg.appliedTemplateId === "string" ? cfg.appliedTemplateId.trim() : "";
+        const appliedTemplateId = cfg.appliedTemplateId === null
+          ? null
+          : savedTemplateId && !isBuiltinTemplateId(savedTemplateId)
+            ? savedTemplateId
+            : getBuiltinTemplateId(templateFromCfg);
         const nodeNameFilterFromCfg: NodeNameFilterConfig =
           normalizeNodeNameFilterConfig(cfg.nodeNameFilter);
         const proxyGroupAdvancedModeEnabledFromCfg = resolveProxyGroupAdvancedModeEnabled({
@@ -532,13 +532,8 @@ export function useEditingSubscriptionLoader({
         useConfigStore.setState((state) => ({
           ...state,
           nodes: hydratedNodes,
-          deletedNodeNames: deletedNodeNamesMerged.length > 0 ? deletedNodeNamesMerged : state.deletedNodeNames,
-          deletedNodes:
-            deletedNodesFromCfg.length > 0
-              ? deletedNodesFromCfg
-              : deletedNodeNamesMerged.length > 0
-                ? deletedNodeNamesMerged.map((originName) => ({ originName, name: originName }))
-                : state.deletedNodes,
+          deletedNodeNames: deletedNodeNamesMerged,
+          deletedNodes: deletedNodesFromCfg,
           parseErrors: [],
           template: templateFromCfg,
           enabledProxyGroups: nextEnabledModules,
@@ -565,7 +560,7 @@ export function useEditingSubscriptionLoader({
           ruleOrder: ruleOrderFromCfg.length > 0 ? ruleOrderFromCfg : state.ruleOrder,
           listenerPorts: listenerPortsFromCfg,
           groupListeners: groupListenersFromCfg,
-          appliedTemplateId: appliedTemplateIdFromCfg ?? state.appliedTemplateId,
+          appliedTemplateId,
           nodeNameFilter: nodeNameFilterFromCfg,
           dnsYaml: typeof cfg.dnsYaml === "string" ? (cfg.dnsYaml as string) : state.dnsYaml,
           ruleProviderBaseUrl:

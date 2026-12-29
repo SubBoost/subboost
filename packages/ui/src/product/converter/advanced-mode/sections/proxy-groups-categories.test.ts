@@ -421,7 +421,7 @@ describe("ProxyGroupsCategories", () => {
       "module:auto:moved-rule": { target: "Fallback" },
       bad: { target: "Fallback" },
     };
-    mocks.store.proxyGroupAdvanced = { auto: { groupType: "select", strategy: "round-robin" } };
+    mocks.store.proxyGroupAdvanced = { auto: { groupType: "select", strategy: "round-robin", hidden: true } };
     vi.mocked(generateProxyGroups).mockReturnValueOnce([
       { name: "Auto Override", type: "select", proxies: ["US", "DIRECT"] },
     ] as never);
@@ -444,8 +444,10 @@ describe("ProxyGroupsCategories", () => {
     renderCategories({ 0: new Set(["core"]), 4: "auto" });
     const settingsDialog = mocks.captures.settingsDialogs[0];
     expect(settingsDialog.groupName).toBe("Auto Override");
-    settingsDialog.onSave({ groupType: "load-balance", strategy: "round-robin", listener: null });
+    expect(settingsDialog.hidden).toBe(true);
+    settingsDialog.onSave({ groupType: "load-balance", strategy: "round-robin", listener: null, hidden: false });
     expect(mocks.store.updateProxyGroupAdvanced).toHaveBeenCalledWith("auto", {
+      hidden: false,
       groupType: "load-balance",
       strategy: "round-robin",
     });

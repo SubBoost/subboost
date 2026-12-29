@@ -293,7 +293,7 @@ describe("UI component coverage: group advanced settings dialog", () => {
     const result = renderAdvancedDialog({ 0: "fallback", 2: false, 3: "" });
     const save = mocks.captures.buttons.find((button: any) => button.children === "保存");
     save.onClick();
-    expect(result.onSave).toHaveBeenCalledWith({ groupType: "fallback", listener: null });
+    expect(result.onSave).toHaveBeenCalledWith({ groupType: "fallback", hidden: false, listener: null });
     expect(result.onOpenChange).toHaveBeenCalledWith(false);
   });
 });

@@ -24,6 +24,90 @@ describe("node name references", () => {
     ]);
   });
 
+  it("follows each original node once per refresh, including when a second swap cancels the first", () => {
+    const first = composeNodeNameRenameMaps({}, { A: "B", B: "C" });
+    const second = composeNodeNameRenameMaps(first, { B: "C", C: "B" });
+    expect(second.get("A")).toBe("C");
+    expect(second.has("B")).toBe(false);
+    expect(composeNodeNameRenameMaps({ A: "B", B: "A" }, { A: "B", B: "A" }).size).toBe(0);
+  });
+
+  it("remaps overlapping refresh names once and retains dormant custom group overrides", () => {
+    const member = (name: string) => ({ kind: "node", name });
+    const lockedMembers = [{ kind: "node", sourceId: "s", originName: "A" }];
+    const config = {
+      listenerPorts: { A: 1000, B: 2000 },
+      dialerProxyGroups: [{ relayNodes: ["A", "B"], targetNodes: ["B", "A"] }],
+      proxyGroupAdvanced: { auto: { extraMembers: [member("A"), member("B")] } },
+      customProxyGroups: [
+        null,
+        { id: "plain" },
+        {
+          id: "custom",
+          advanced: {
+            excludedMembers: [member("B"), member("Offline")],
+            memberOrder: [member("A"), { kind: "direct" }, member("B")],
+            lockedMembers,
+          },
+        },
+      ],
+    };
+
+    const result = reconcileNodeNameReferences(config, { nodes: [node("B"), node("C")], renameMap: { A: "B", B: "C" } });
+    expect(result.listenerPorts).toEqual({ B: 1000, C: 2000 });
+    expect(result.dialerProxyGroups).toEqual([{ relayNodes: ["B", "C"], targetNodes: ["C", "B"] }]);
+    expect(result.proxyGroupAdvanced.auto.extraMembers).toEqual([member("B"), member("C")]);
+    expect(result.customProxyGroups).toEqual([
+      null,
+      { id: "plain" },
+      {
+        id: "custom",
+        advanced: {
+          excludedMembers: [member("C"), member("Offline")],
+          memberOrder: [member("B"), { kind: "direct" }, member("C")],
+          lockedMembers,
+        },
+      },
+    ]);
+    expect(reconcileNodeNameReferences(result, { nodes: [] }).customProxyGroups).toEqual(result.customProxyGroups);
+  });
+
+  it("discards stale destination overrides while preserving unrelated and exchanged nodes", () => {
+    const member = (name: string) => ({ kind: "node", name });
+    const advanced = {
+      extraMembers: [member("A")],
+      excludedMembers: [member("B"), member("C"), member("Offline")],
+      memberOrder: [member("C"), member("A"), member("B")],
+    };
+    const result = reconcileNodeNameReferences({
+      customProxyGroups: [{ advanced }],
+      proxyGroupAdvanced: { auto: advanced },
+      listenerPorts: { C: 1000 },
+    }, { renameMap: { A: "B", B: "C" } });
+    const expected = {
+      extraMembers: [member("B")],
+      excludedMembers: [member("C"), member("Offline")],
+      memberOrder: [member("B"), member("C")],
+    };
+    expect(result.customProxyGroups[0].advanced).toEqual(expected);
+    expect(result.proxyGroupAdvanced.auto).toEqual(expected);
+    expect(result.listenerPorts).toEqual({});
+  });
+
+  it("distinguishes literal node rule targets from policies and named or structured group targets", () => {
+    const targets = ["DIRECT", "REJECT", "⚡ 自动选择", "Relay", "Custom"];
+    const preserved = [...targets, { kind: "module", id: "auto" }, { kind: "custom", id: "Custom" }];
+    const config = {
+      customRules: [...preserved, "A"].map((target) => ({ target })),
+      dialerProxyGroups: [{ name: "Relay" }],
+      customProxyGroups: [{ name: "Custom", enabled: false }],
+    };
+    const renameMap = new Map(targets.map((name) => [name, name + " (2)"]));
+    renameMap.set("A", "C");
+    expect(reconcileNodeNameReferences(config, { renameMap }).customRules)
+      .toEqual([...preserved, "C"].map((target) => ({ target })));
+  });
+
   it("reconciles listener, dialer, and advanced node references", () => {
     const config = {
       untouched: true,
@@ -166,7 +250,7 @@ describe("node name references", () => {
         )
       )
     ).toEqual([
-      ["Old", "Final"],
+      ["Old", "Middle"],
       ["Middle", "Final"],
       ["Shared", "Existing"],
     ]);

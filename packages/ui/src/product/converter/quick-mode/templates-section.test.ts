@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   productApi: {} as Record<string, any>,
   store: {} as Record<string, any>,
   toast: vi.fn(),
+  confirmDialog: vi.fn(),
   userStore: {} as Record<string, any>,
 }));
 
@@ -136,20 +137,12 @@ vi.mock("@subboost/ui/components/ui/dialog", () => ({
   DialogTitle: (props: any) => props.children,
 }));
 vi.mock("@subboost/ui/components/ui/toaster", () => ({ toast: mocks.toast }));
+vi.mock("@subboost/ui/components/ui/confirm-dialog", () => ({ confirmDialog: mocks.confirmDialog }));
 vi.mock("@subboost/ui/lib/utils", () => ({ cn: (...parts: unknown[]) => parts.filter(Boolean).join(" ") }));
-vi.mock("@subboost/ui/store/config-store", () => {
-  const useConfigStore = () => mocks.store;
-  (useConfigStore as any).getState = () => mocks.store;
-  return { useConfigStore };
-});
-vi.mock("@subboost/ui/store/user-store", () => ({ useUserStore: () => mocks.userStore }));
-vi.mock("@subboost/core/templates/builtin", () => ({
-  BUILTIN_TEMPLATE_IDS: {
-    minimal: "builtin-minimal",
-    standard: "builtin-standard",
-    full: "builtin-full",
-  },
+vi.mock("@subboost/ui/store/config-store", () => ({
+  useConfigStore: Object.assign(() => mocks.store, { getState: () => mocks.store }),
 }));
+vi.mock("@subboost/ui/store/user-store", () => ({ useUserStore: () => mocks.userStore }));
 vi.mock("@subboost/ui/product/api-adapter", () => ({
   useProductApiAdapter: () => mocks.productApi,
 }));
@@ -213,9 +206,10 @@ describe("quick mode TemplatesSection", () => {
     mocks.captures = { buttons: [], cards: [], inputs: [], links: [], rawButtons: [] };
     mocks.store = {
       template: "minimal",
+      appliedTemplateId: "builtin-minimal",
+      customRules: [], customRuleSets: [], builtinRuleEdits: {}, ruleOrder: [],
       setTemplate: vi.fn(),
       applyTemplateConfig: vi.fn(),
-      setAppliedTemplateId: vi.fn(),
     };
     mocks.userStore = { user: { id: "u1" } };
     mocks.productApi = {
@@ -243,13 +237,15 @@ describe("quick mode TemplatesSection", () => {
 
   it("selects built-in templates and opens the catalog", () => {
     const { setters } = renderSection();
+    const active = mocks.captures.rawButtons.find((props: any) => props["aria-label"] === "选择 Minimal 模板");
+    expect(active["aria-pressed"]).toBe(true);
+    active.onClick();
+    expect(mocks.store.setTemplate).not.toHaveBeenCalled();
+    expect(mocks.interactions.templateSelected).not.toHaveBeenCalled();
 
     mocks.captures.rawButtons.find((props: any) => props["aria-label"] === "选择 Standard 模板").onClick();
     expect(mocks.store.setTemplate).toHaveBeenCalledWith("standard");
-    expect(mocks.interactions.templateSelected).toHaveBeenCalledWith({
-      source: "builtin",
-      templateType: "standard",
-    });
+    expect(mocks.interactions.templateSelected).toHaveBeenCalledWith({ source: "builtin", templateType: "standard" });
 
     mocks.captures.rawButtons.find((props: any) => props["aria-label"] === "打开Catalog").onClick();
     expect(setters[PICKER_SOURCE]).toHaveBeenCalledWith("catalog");
@@ -258,6 +254,18 @@ describe("quick mode TemplatesSection", () => {
     expect(setters[PICKER_LOADING]).toHaveBeenCalledWith(true);
     expect(setters[PICKER_SEARCH]).toHaveBeenCalledWith("");
     expect(mocks.interactions.templateCatalogOpened).toHaveBeenCalledWith({ mode: "quick" });
+  });
+
+  it("keeps custom templates unselected in the builtin list and allows cancelling a switch", async () => {
+    mocks.store.appliedTemplateId = "mine";
+    mocks.store.customRules = [{ id: "rule" }];
+    mocks.confirmDialog.mockResolvedValueOnce(false);
+    renderSection();
+    const builtin = mocks.captures.rawButtons.find((props: any) => props["aria-label"] === "选择 Minimal 模板");
+    expect(builtin["aria-pressed"]).toBe(false);
+    await builtin.onClick();
+    expect(mocks.confirmDialog).toHaveBeenCalledOnce();
+    expect(mocks.store.setTemplate).not.toHaveBeenCalled();
   });
 
   it("closes the picker only when the dialog requests closing", () => {
@@ -305,8 +313,7 @@ describe("quick mode TemplatesSection", () => {
     await flushPromises();
 
     expect(setters[PICKER_APPLYING_ID]).toHaveBeenCalledWith("tpl-config");
-    expect(mocks.store.setAppliedTemplateId).toHaveBeenCalledWith("tpl-config");
-    expect(mocks.store.applyTemplateConfig).toHaveBeenCalledWith({ template: "full" });
+    expect(mocks.store.applyTemplateConfig).toHaveBeenCalledWith({ template: "full" }, "tpl-config");
     expect(setters[PICKER_SOURCE]).toHaveBeenCalledWith(null);
     expect(setters[PICKER_SEARCH]).toHaveBeenCalledWith("");
     expect(mocks.interactions.templateApplied).toHaveBeenCalledWith({
@@ -349,7 +356,7 @@ describe("quick mode TemplatesSection", () => {
     pickerApplyButtons()[0].onClick();
     await flushPromises();
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "应用模板失败，请稍后重试", variant: "destructive" }));
-    expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({ message: "network" }));
+    expect(errorSpy).toHaveBeenCalledWith("Apply template error:", expect.objectContaining({ message: "network" }));
 
     mocks.productApi.templates.catalogEnabled = false;
     mocks.productApi.templates.builtinEngagementEnabled = false;
@@ -663,8 +670,7 @@ describe("quick mode TemplatesSection", () => {
       await flushPromises();
 
       expect(mocks.productApi.templates.loadTemplateDetail).toHaveBeenCalledWith("my-config");
-      expect(mocks.store.setAppliedTemplateId).toHaveBeenCalledWith("my-config");
-      expect(mocks.store.applyTemplateConfig).toHaveBeenCalledWith({ template: "standard" });
+      expect(mocks.store.applyTemplateConfig).toHaveBeenCalledWith({ template: "standard" }, "my-config");
       expect(setters[PICKER_SOURCE]).toHaveBeenCalledWith(null);
       expect(mocks.interactions.templateApplied).toHaveBeenCalledWith({
         source: "my",

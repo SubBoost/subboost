@@ -87,13 +87,14 @@ export function ProxyGroupsAddedRuleSets({
     removeModuleRule,
     moveModuleRule,
     generatedYaml,
+    nodes,
   } = useConfigStore();
 
   const [editingKey, setEditingKey] = React.useState<string | null>(null);
   const [draft, setDraft] = React.useState<RuleSetDraft | null>(null);
   const api = useProductApiAdapter();
   const operation = useRuleSetOperation(JSON.stringify([editingKey, draft, customRuleSets]));
-  const policyContext = React.useMemo(() => getGeneratedPolicyTargetContext(generatedYaml), [generatedYaml]);
+  const policyContext = React.useMemo(() => getGeneratedPolicyTargetContext(generatedYaml, nodes), [generatedYaml, nodes]);
   const literalTargetNames = React.useMemo(() => [
     ...customProxyGroups.map((group) => group.name), ...(policyContext?.availablePolicyTargets || []),
   ], [customProxyGroups, policyContext]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ParsedNode } from "@subboost/core/types/node";
-import type { RefreshNodeSnapshotResult } from "./refresh-node-snapshot";
+import { refreshNodeSnapshot, type RefreshNodeSnapshotResult } from "./refresh-node-snapshot";
 import { prepareRefreshCacheResult } from "./refresh-cache-result";
 
 const node: ParsedNode = {
@@ -202,11 +202,50 @@ describe("prepareRefreshCacheResult", () => {
     });
   });
 
+  it("keeps ports and targets when successive sources reuse names of other live connections", async () => {
+    const config = {
+      sources: ["first", "second"].map((id) => ({ id, type: "url", content: `https://local.subboost.test/${id}` })),
+      listenerPorts: { A: 10001, B: 10002 },
+      dialerProxyGroups: [{ id: "d", name: "Relay", type: "fallback", relayNodes: ["DIRECT"], targetNodes: ["B"] }],
+    };
+    const connection = (name: string, index: number) => ({ ...node, name, server: `203.0.113.${index + 1}` });
+    const snapshot = await refreshNodeSnapshot({
+      config, urls: [],
+      storedNodes: ["A", "B"].map((name, i) => ({
+        ...connection(name, i), _originName: name, _sourceIds: ["first", "second"],
+      })),
+      fetchUrlNodes: async ({ id }) => ({ ok: true, nodes: (id === "first" ? ["B", "C"] : ["C", "B"]).map(connection) }),
+    });
+    expect(snapshot.nodes.map(({ name, server }) => [name, server])).toEqual([["C", "203.0.113.1"], ["B", "203.0.113.2"]]);
+    const result = prepareRefreshCacheResult({ config, snapshot, maxNodesPerSubscription: 10 });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.refreshedConfig.listenerPorts).toEqual({ C: 10001, B: 10002 });
+    expect(result.refreshedConfig.dialerProxyGroups).toMatchObject([{ targetNodes: ["B"] }]);
+  });
+
+  it("keeps the original listener when two sources rename a shared node and then restore its name", async () => {
+    const config = {
+      sources: ["first", "second"].map((id) => ({ id, type: "url", content: `https://local.subboost.test/${id}` })),
+      listenerPorts: { A: 12000 },
+    };
+    const refreshed = await refreshNodeSnapshot({
+      config,
+      urls: [],
+      storedNodes: [{ ...node, name: "A", _originName: "A", _sourceIds: ["first", "second"] }],
+      fetchUrlNodes: async ({ id }) => ({ ok: true, nodes: [{ ...node, name: id === "first" ? "B" : "A" }] }),
+    });
+    expect(refreshed.nodes.map((item) => item.name)).toEqual(["A"]);
+    const result = prepareRefreshCacheResult({ config, snapshot: refreshed, maxNodesPerSubscription: 10 });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.refreshedConfig.listenerPorts).toEqual({ A: 12000 });
+  });
+
   it("generates and persists from reconciled node relationships", () => {
     const renamedNode = { ...node, name: "New Node" };
     const result = prepareRefreshCacheResult({
       config: {
         listenerPorts: { "Old Node": 12000 },
+        customRules: [{ id: "route", type: "DOMAIN", value: "local.subboost.test", target: "Old Node" }],
         dialerProxyGroups: [
           {
             id: "chain",
@@ -219,6 +258,12 @@ describe("prepareRefreshCacheResult", () => {
         proxyGroupAdvanced: {
           auto: { memberOrder: [{ kind: "node", name: "Old Node" }] },
         },
+        customProxyGroups: [{
+          id: "custom",
+          name: "Custom",
+          groupType: "select",
+          advanced: { extraMembers: [{ kind: "node", name: "Old Node" }, { kind: "node", name: "Offline" }] },
+        }],
       },
       snapshot: snapshot({
         nodes: [renamedNode],
@@ -232,16 +277,22 @@ describe("prepareRefreshCacheResult", () => {
     if (!result.ok) return;
     expect(result.refreshedConfig).toMatchObject({
       listenerPorts: { "New Node": 12000 },
+      customRules: [{ target: "New Node" }],
       dialerProxyGroups: [
         expect.objectContaining({ relayNodes: ["DIRECT", "New Node"], targetNodes: ["New Node"] }),
       ],
       proxyGroupAdvanced: {
         auto: { memberOrder: [{ kind: "node", name: "New Node" }] },
       },
+      customProxyGroups: [{
+        advanced: { extraMembers: [{ kind: "node", name: "New Node" }, { kind: "node", name: "Offline" }] },
+      }],
       sources: [{ id: "source", type: "url", content: "https://example.com/sub" }],
     });
     expect(result.generatedYaml).toContain('port: 12000, proxy: "New Node"');
     expect(result.generatedYaml).toContain("dialer-proxy: Chain");
+    expect(result.generatedYaml).toContain("DOMAIN,local.subboost.test,New Node");
+    expect(result.generatedYaml).not.toContain("Offline");
   });
 
   it("preserves a migrated custom proxy group relay through refresh and YAML generation", () => {

@@ -54,12 +54,13 @@ export function RulesManagementSection({
     ruleProviderBaseUrl,
     ruleOrder,
     generatedYaml,
+    nodes,
     setRuleOrder,
   } = useConfigStore();
   const [orderDrafts, setOrderDrafts] = React.useState<Record<string, string>>({});
   const allRulesMode = ruleOrder.length === 0 || hasFullRuleOrderKeys(ruleOrder);
 
-  const policyContext = React.useMemo(() => getGeneratedPolicyTargetContext(generatedYaml), [generatedYaml]);
+  const policyContext = React.useMemo(() => getGeneratedPolicyTargetContext(generatedYaml, nodes), [generatedYaml, nodes]);
   const entries = React.useMemo(
     () =>
       buildGeneratedRuleEntries({

@@ -530,14 +530,14 @@ function SubscriptionRow({
   const quotaWarning = buildNodeQuotaWarning(sub.autoUpdateState);
   const quotaDisabled = isNodeQuotaAutoUpdateDisabled(sub.autoUpdateState);
   return (
-    <div className="flex flex-col gap-3 p-4 rounded-lg bg-ink/5 border border-ink/10 hover:border-ink/20 transition-colors sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-      <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center">
+    <div className="flex flex-col gap-3 p-4 rounded-lg bg-ink/5 border border-ink/10 hover:border-ink/20 transition-colors sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
+      <div className="flex min-w-0 flex-1 items-start gap-4 sm:basis-64 sm:items-center">
         <div className="p-2 rounded-lg bg-ink/10">
           <FileCode className="h-5 w-5 text-primary-500" />
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h3 className="min-w-0 flex-1 truncate font-medium">{sub.name}</h3>
+            <h3 className="min-w-0 flex-1 [overflow-wrap:anywhere] font-medium">{sub.name}</h3>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-50">
             <span className="flex items-center gap-1">
@@ -570,7 +570,7 @@ function SubscriptionRow({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
+      <div className="flex max-w-full flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
         <Button asChild variant="ghost" size="sm" className="gap-0 sm:gap-2" title="回到首页编辑该订阅（更新后链接不变）">
           <Link href={editHref}>
             <Pencil className="h-4 w-4" />

@@ -269,14 +269,16 @@ export async function importSourceUrlDirect(request: SourceImportRequest): Promi
 }
 
 export async function fetchSourceUserInfoHeadersDirect(source: {
+  content?: string;
   userinfoUrl?: string;
   userinfoUserAgent?: string;
 }): Promise<Record<string, string> | undefined> {
-  if (!source.userinfoUrl) return undefined;
+  const url = source.userinfoUrl || (source.userinfoUserAgent?.trim() && source.content);
+  if (!url) return undefined;
   const allowUnsafeSubscriptionSources = await getAllowUnsafeSubscriptionSources();
   const response = await fetchTextDirect(
     {
-      url: source.userinfoUrl,
+      url,
       userAgent: source.userinfoUserAgent?.trim() || SUBSCRIPTION_IMPORT_USER_AGENTS[0],
       purpose: "userinfo",
       timeoutMs: USERINFO_TIMEOUT_MS,

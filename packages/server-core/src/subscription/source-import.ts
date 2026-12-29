@@ -10,7 +10,15 @@ import {
   type SubscriptionImportErrorInfo,
 } from "@subboost/core/subscription/import-error";
 import { tryNormalizeSubscriptionUrlInput } from "@subboost/core/subscription/url-input";
+import {
+  hasSubscriptionUserInfo,
+  parseSubscriptionUserInfo,
+  resolveSubscriptionUserInfo,
+  type SubscriptionUserInfo,
+} from "@subboost/core/subscription/subscription-userinfo";
+import { pickSubscriptionResponseInfoFromHeaders } from "@subboost/core/subscription/subscription-response-info";
 import type { ParseResult, ParsedNode } from "@subboost/core/types/node";
+import { serializeSubscriptionUserInfo } from "./response-headers";
 import { compareSubscriptionSnapshots, createSubscriptionRequestBudget, hasUsableSubscriptionSnapshot, SUBSCRIPTION_MAX_PROFILE_REQUESTS,
   type SubscriptionSnapshotComparison } from "./snapshot-comparison";
 import { SUBSCRIPTION_IMPORT_USER_AGENTS } from "./user-agents";
@@ -161,6 +169,61 @@ function normalizeHeaders(headers: Record<string, string> | undefined): Record<s
   return out;
 }
 
+// Only combine readings from one source in the same refresh. If counters
+// from the two readings conflict, keep the preferred reading and the expiry.
+export function combineSourceUserInfo(
+  preferred: SubscriptionUserInfo,
+  fallback?: SubscriptionUserInfo
+): SubscriptionUserInfo {
+  if (!fallback) return preferred;
+  const combined = { ...fallback, ...preferred };
+  const resolved = resolveSubscriptionUserInfo(combined);
+  if (combined.total !== undefined && resolved.total === undefined) {
+    return combined.expire === undefined ? preferred : { ...preferred, expire: combined.expire };
+  }
+  return resolved;
+}
+
+// Highest priority first. Preserve the original header when it is complete.
+export function selectSubscriptionUserInfoHeader(...candidates: (string | undefined)[]): string | undefined {
+  let selected: SubscriptionUserInfo | undefined;
+  let original: string | undefined;
+  for (const header of candidates) {
+    if (!header) continue;
+    const info = resolveSubscriptionUserInfo(parseSubscriptionUserInfo(header));
+    if (!hasSubscriptionUserInfo(info)) continue;
+    if (!selected) {
+      original = header;
+      selected = info;
+    } else {
+      const combined = combineSourceUserInfo(selected, info);
+      if (Object.keys(combined).length > Object.keys(selected).length) original = undefined;
+      selected = combined;
+    }
+  }
+  if (!selected) return undefined;
+  return original ?? serializeSubscriptionUserInfo(selected) ?? undefined;
+}
+
+export function resolveSubscriptionImportHeaders(
+  contentHeaders?: Record<string, string>,
+  supplementalHeaders?: Record<string, string>,
+  fallbackUserInfo?: string
+): Record<string, string> {
+  const headers = { ...contentHeaders };
+  const supplemental = supplementalHeaders?.["subscription-userinfo"];
+  const selected = selectSubscriptionUserInfoHeader(supplemental, headers["subscription-userinfo"], fallbackUserInfo);
+  if (selected) headers["subscription-userinfo"] = selected;
+  else if (supplemental && hasSubscriptionUserInfo(parseSubscriptionUserInfo(supplemental))) {
+    // Retain a parseable raw header when no resolved traffic is available.
+    headers["subscription-userinfo"] = supplemental;
+  }
+  const metadata = pickSubscriptionResponseInfoFromHeaders(supplementalHeaders);
+  if (metadata.planName) headers["plan-name"] = metadata.planName;
+  if (metadata.profileWebPageUrl) headers["profile-web-page-url"] = metadata.profileWebPageUrl;
+  return headers;
+}
+
 async function fetchAndParseWithUserAgent(
   url: string,
   userAgent: string,
@@ -264,6 +327,7 @@ export async function importSubscriptionFromUrl(
   const budget = createSubscriptionRequestBudget(timeoutMs);
   const diagnostics: SubscriptionSnapshotComparison[] = [];
   let best: ParsedAttempt | null = null;
+  let fallbackUserInfo: string | undefined;
 
   for (let index = 0; index < userAgents.length; index += 1) {
     const userAgent = userAgents[index];
@@ -275,14 +339,18 @@ export async function importSubscriptionFromUrl(
       fetchText: options.fetchText,
     });
     best = pickBetterAttempt(best, attempt, diagnostics);
+    if (isUsableParsedAttempt(attempt)) {
+      fallbackUserInfo = selectSubscriptionUserInfoHeader(fallbackUserInfo, attempt.headers["subscription-userinfo"]);
+    }
   }
 
   if (!best || !best.ok || !isUsableParsedAttempt(best)) {
     return toFailure(best);
   }
 
-  const supplementalHeaders = budget.remainingTimeout() === 0 ? {} : await fetchSupplementalUserInfoHeaders(request, {
-    timeoutMs: budget.remainingTimeout(),
+  const remainingTimeout = budget.remainingTimeout();
+  const supplementalHeaders = remainingTimeout === 0 ? {} : await fetchSupplementalUserInfoHeaders(request, {
+    timeoutMs: remainingTimeout,
     maxBytes,
     fetchText: options.fetchText,
   }, url).catch(() => ({}));
@@ -290,7 +358,7 @@ export async function importSubscriptionFromUrl(
   return {
     ok: true,
     content: best.content,
-    headers: { ...best.headers, ...supplementalHeaders },
+    headers: resolveSubscriptionImportHeaders(best.headers, supplementalHeaders, fallbackUserInfo),
     parsedNodes: best.parsed.nodes,
     parseErrors: best.parsed.errors,
     diagnostics,

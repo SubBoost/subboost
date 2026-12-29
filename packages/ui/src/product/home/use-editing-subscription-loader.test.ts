@@ -226,11 +226,12 @@ describe("useEditingSubscriptionLoader", () => {
               template: "full",
               enabledGroups: ["select", "auto", "ai", "youtube"],
               hiddenProxyGroups: ["youtube"],
+              proxyGroupAdvanced: { auto: { hidden: true } },
               customRules: [
                 { id: "disabled-target", type: "DOMAIN", value: "disabled.example.com", target: { kind: "custom", id: "custom-1" } },
                 { id: "active-target", type: "DOMAIN", value: "example.com", target: "DIRECT" },
               ],
-              customProxyGroups: [{ id: "custom-1", name: "Custom", emoji: "", groupType: "select", enabled: false }],
+              customProxyGroups: [{ id: "custom-1", name: "Custom", emoji: "", groupType: "select", enabled: false, advanced: { hidden: true } }],
               customRuleSets: [
                 {
                   id: "custom-ai",
@@ -242,7 +243,7 @@ describe("useEditingSubscriptionLoader", () => {
               ],
               builtinRuleEdits: { "module:ai:openai": { enabled: false } },
               moduleRuleEditWarningAccepted: true,
-              dialerProxyGroups: [{ id: "dialer-1", name: "Relay", relayNodes: ["Remote"], targetNodes: [] }],
+              dialerProxyGroups: [{ id: "dialer-1", name: "Relay", type: "select", relayNodes: ["Remote"], targetNodes: [], hidden: true }],
               proxyGroupNameOverrides: { ai: "Labs" },
               ruleOrder: ["custom-rule:disabled-target", "custom-rule:active-target"],
               proxyGroupOrder: ["module:ai", "module:ai", ""],
@@ -290,8 +291,10 @@ describe("useEditingSubscriptionLoader", () => {
       template: "full",
       enabledProxyGroups: ["select", "auto", "ai"],
       hiddenProxyGroups: ["youtube"],
+      proxyGroupAdvanced: { auto: { hidden: true } },
+      dialerProxyGroups: [{ id: "dialer-1", hidden: true }],
       customProxyGroups: [
-        { id: "custom-1", name: "Custom", emoji: "", groupType: "select", enabled: false, advanced: {} },
+        { id: "custom-1", name: "Custom", emoji: "", groupType: "select", enabled: false, advanced: { hidden: true } },
       ],
       ruleOrder: ["custom-rule:disabled-target", "custom-rule:active-target", "custom-rule-set:custom-ai"],
       proxyGroupAdvancedModeEnabled: true,

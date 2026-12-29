@@ -264,6 +264,7 @@ export function isProxyGroupGroupType(value: unknown): value is ProxyGroupGroupT
 }
 
 export interface ProxyGroupAdvancedConfig {
+  hidden?: boolean;
   testUrl?: string;
   sourceIds?: string[];
   regions?: NodeRegion[];

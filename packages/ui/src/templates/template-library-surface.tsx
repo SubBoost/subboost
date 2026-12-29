@@ -10,7 +10,7 @@ import { confirmDialog } from "@subboost/ui/components/ui/confirm-dialog";
 import { toast } from "@subboost/ui/components/ui/toaster";
 import { useUserStore } from "@subboost/ui/store/user-store";
 import { useConfigStore, type SubBoostTemplateConfig } from "@subboost/ui/store/config-store";
-import { builtinIdToType } from "@subboost/core/templates/builtin";
+import { useTemplateApplication, type TemplateDetail } from "./use-template-application";
 import { formatDateInBeijing } from "@subboost/core/time/beijing";
 import {
   ProductInteractionAdapterProvider,
@@ -20,11 +20,6 @@ import {
 import type { TabValue, Template } from "@subboost/ui/templates/types";
 import { TemplateCard } from "@subboost/ui/templates/template-card";
 import { TemplateUploadDialog } from "@subboost/ui/templates/template-upload-dialog";
-
-type TemplateDetail = {
-  kind?: string;
-  config?: unknown;
-};
 
 type UploadTemplatePayload = {
   name: string;
@@ -80,6 +75,8 @@ function TemplateLibraryInner({ adapter }: Props) {
     enabledProxyGroups,
     hiddenProxyGroups,
     customProxyGroups,
+    proxyGroupAdvanced,
+    proxyGroupAdvancedModeEnabled,
     customRuleSets,
     builtinRuleEdits,
     customRules,
@@ -95,16 +92,18 @@ function TemplateLibraryInner({ adapter }: Props) {
     ruleProviderBaseUrl,
     cnIpNoResolve,
     experimentalCnUseCnRuleSet,
-    setTemplate,
-    applyTemplateConfig,
-    setAppliedTemplateId,
   } = useConfigStore();
   const [searchQuery, setSearchQuery] = React.useState("");
   const [selectedTag, setSelectedTag] = React.useState<string | null>(null);
   const [activeTab, setActiveTab] = React.useState<TabValue>("default");
   const [templates, setTemplates] = React.useState<Template[]>([]);
   const [isLoading, setIsLoading] = React.useState(false);
-  const [applyingId, setApplyingId] = React.useState<string | null>(null);
+  const { applyingId, apply } = useTemplateApplication({
+    source: activeTab,
+    interactions: adapter.interactions,
+    loadTemplateDetail: adapter.loadTemplateDetail,
+    onApplied: () => router.push("/"),
+  });
 
   const [uploadDialog, setUploadDialog] = React.useState(false);
   const [uploadName, setUploadName] = React.useState("");
@@ -114,6 +113,7 @@ function TemplateLibraryInner({ adapter }: Props) {
   const [isUploading, setIsUploading] = React.useState(false);
   const [uploadMode, setUploadMode] = React.useState<"config" | "yaml">("config");
   const [uploadYamlContent, setUploadYamlContent] = React.useState("");
+  const [reload, setReload] = React.useState(0);
   const interactions = adapter.interactions;
 
   React.useEffect(() => {
@@ -144,84 +144,30 @@ function TemplateLibraryInner({ adapter }: Props) {
     router.replace("/templates");
   }, [adapter.uploadSearchParam, canUpload, openUploadDialog, router, searchParams]);
 
-  const loadTemplates = React.useCallback(async (tab: TabValue) => {
-    setIsLoading(true);
-    try {
-      setTemplates(await adapter.loadTemplates(tab));
-    } catch (error) {
-      console.error("Load templates error:", error);
-      setTemplates([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [adapter]);
-
   React.useEffect(() => {
     if (!isTabEnabled(adapter, activeTab, Boolean(user))) {
       setActiveTab("default");
       return;
     }
-    void loadTemplates(activeTab);
-  }, [activeTab, adapter, user, loadTemplates]);
-
-  const handleApplyTemplate = async (templateId: string) => {
-    const builtinType = builtinIdToType(templateId);
-    if (builtinType) {
-      setTemplate(builtinType);
-      interactions?.templateSelected?.({
-        source: "builtin",
-        templateType: builtinType,
-      });
-      router.push("/");
-      return;
-    }
-
-    setApplyingId(templateId);
-    try {
-      const tpl = await adapter.loadTemplateDetail(templateId);
-      if (!tpl) {
-        interactions?.templateApplied?.({
-          source: getInteractionTemplateSource(activeTab),
-          kind: "unknown",
-          result: "runtimeError",
-        });
-        toast({ title: "获取模板失败", variant: "destructive" });
-        return;
+    let cancelled = false;
+    const load = async () => {
+      setIsLoading(true);
+      try {
+        const items = await adapter.loadTemplates(activeTab);
+        if (!cancelled) setTemplates(items);
+      } catch (error) {
+        if (cancelled) return;
+        console.error("Load templates error:", error);
+        setTemplates([]);
+      } finally {
+        if (!cancelled) setIsLoading(false);
       }
-
-      if (tpl.kind === "config" && tpl.config && typeof tpl.config === "object") {
-        setAppliedTemplateId(templateId);
-        applyTemplateConfig(tpl.config as SubBoostTemplateConfig);
-        interactions?.templateApplied?.({
-          source: getInteractionTemplateSource(activeTab),
-          kind: "config",
-          result: "success",
-        });
-        router.push("/");
-        return;
-      }
-
-      interactions?.templateApplied?.({
-        source: getInteractionTemplateSource(activeTab),
-        kind: tpl.kind === "yaml" ? "yaml" : "unknown",
-        result: "validationError",
-      });
-      toast({
-        title: "YAML 模板无法一键应用到配置器。请让作者使用“配置模板（推荐）”重新发布。",
-        variant: "warning",
-      });
-    } catch (error) {
-      console.error("Apply template error:", error);
-      interactions?.templateApplied?.({
-        source: getInteractionTemplateSource(activeTab),
-        kind: "unknown",
-        result: "runtimeError",
-      });
-      toast({ title: "应用模板失败，请稍后重试", variant: "destructive" });
-    } finally {
-      setApplyingId(null);
-    }
-  };
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, adapter, user, reload]);
 
   const handleDeleteTemplate = async (templateId: string) => {
     if (!user || !adapter.deleteTemplate) return;
@@ -302,6 +248,8 @@ function TemplateLibraryInner({ adapter }: Props) {
           enabledProxyGroups,
           hiddenProxyGroups,
           customProxyGroups,
+          proxyGroupAdvanced,
+          proxyGroupAdvancedModeEnabled,
           customRuleSets,
           builtinRuleEdits,
           customRules,
@@ -324,12 +272,8 @@ function TemplateLibraryInner({ adapter }: Props) {
 
       toast({ title: "模板上传成功！", variant: "success" });
       setUploadDialog(false);
-      if (uploadAsDefault) {
-        setActiveTab("default");
-        await loadTemplates("default");
-      } else {
-        await loadTemplates(activeTab);
-      }
+      if (uploadAsDefault) setActiveTab("default");
+      setReload((value) => value + 1);
     } catch (error) {
       toast({ title: error instanceof Error ? error.message : "上传失败", variant: "destructive" });
     } finally {
@@ -406,7 +350,7 @@ function TemplateLibraryInner({ adapter }: Props) {
                     engagementActionLabel={adapter.labels?.engagementAction}
                     engagementLoginRequiredLabel={adapter.labels?.engagementLoginRequired}
                     onEngage={() => void handleEngagement(item.id)}
-                    onApply={() => void handleApplyTemplate(item.id)}
+                    onApply={() => void apply(item.id)}
                     onDelete={() => void handleDeleteTemplate(item.id)}
                     isLoggedIn={!!user}
                     isApplying={applyingId === item.id}

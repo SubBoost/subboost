@@ -3,6 +3,37 @@ import { validateSubBoostTemplateConfig } from "./config-template";
 import { expectInvalid, validConfig } from "./config-template.test-helpers";
 
 describe("validateSubBoostTemplateConfig custom groups", () => {
+  it("validates client visibility separately from group activation", () => {
+    const custom = { id: "c", name: "Custom", groupType: "select", emoji: "" };
+    const dialer = { id: "d", name: "Relay", type: "select", relayNodes: ["DIRECT"], targetNodes: [] };
+    const config = {
+      ...validConfig(),
+      enabledProxyGroups: ["select"],
+      proxyGroupAdvanced: { select: { hidden: true } },
+      customProxyGroups: [{ ...custom, advanced: { hidden: true } }],
+      dialerProxyGroups: [{ ...dialer, hidden: true }],
+    };
+    expect(validateSubBoostTemplateConfig(config)).toMatchObject({
+      ok: true,
+      config: {
+        enabledProxyGroups: ["select"],
+        hiddenProxyGroups: [],
+        proxyGroupAdvanced: config.proxyGroupAdvanced,
+        customProxyGroups: config.customProxyGroups,
+        dialerProxyGroups: config.dialerProxyGroups,
+      },
+    });
+    for (const patch of [
+      { proxyGroupAdvanced: { select: { hidden: "false" } } },
+      { customProxyGroups: [{ ...custom, advanced: { hidden: 1 } }] },
+      { dialerProxyGroups: [{ ...dialer, hidden: null }] },
+    ]) {
+      expect(validateSubBoostTemplateConfig({ ...config, ...patch })).toMatchObject({
+        ok: false, error: expect.stringContaining("hidden"),
+      });
+    }
+  });
+
   it("rejects invalid custom group fields", () => {
     expectInvalid({ customRules: "bad" as never }, "customRules 必须是数组");
     expectInvalid({ customRules: [1 as never] }, "customRules 只能包含对象");

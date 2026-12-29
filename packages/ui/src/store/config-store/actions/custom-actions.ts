@@ -5,7 +5,7 @@ import {
 } from "@subboost/core/rules/custom-rule-utils";
 import { buildGeneratedRuleEntries, hasFullRuleOrderKeys, normalizePersistedRuleOrder } from "@subboost/core/generator/rules";
 import { normalizeProxyGroupAdvancedConfig } from "@subboost/core/proxy-group-advanced";
-import type { ConfigActions } from "../definitions";
+import type { ConfigActions, ConfigState } from "../definitions";
 import type { GetState, SetAndGenerateConfig, SetState } from "../store-types";
 import { getGeneratedPolicyTargetContext } from "../generated-policy-targets";
 import {
@@ -36,6 +36,7 @@ type NormalizeRuleOrderState = {
   cnIpNoResolve: boolean;
   ruleOrder: string[];
   generatedYaml?: string;
+  nodes?: ConfigState["nodes"];
 };
 
 function normalizeRuleOrderForState(state: NormalizeRuleOrderState): string[] {
@@ -49,7 +50,7 @@ function normalizeRuleOrderForState(state: NormalizeRuleOrderState): string[] {
     experimentalCnUseCnRuleSet: state.experimentalCnUseCnRuleSet,
     cnIpNoResolve: state.cnIpNoResolve,
     ruleOrder: state.ruleOrder,
-    ...getGeneratedPolicyTargetContext(state.generatedYaml),
+    ...getGeneratedPolicyTargetContext(state.generatedYaml, state.nodes),
   });
 }
 
@@ -141,7 +142,7 @@ export function createCustomActions(
           builtinRuleEdits: state.builtinRuleEdits, proxyGroupNameOverrides: state.proxyGroupNameOverrides,
           experimentalCnUseCnRuleSet: state.experimentalCnUseCnRuleSet, cnIpNoResolve: state.cnIpNoResolve,
           ruleProviderBaseUrl: state.ruleProviderBaseUrl,
-          ...getGeneratedPolicyTargetContext(state.generatedYaml),
+          ...getGeneratedPolicyTargetContext(state.generatedYaml, state.nodes),
         }).map((entry) => entry.key));
         const wanted = new Set(order);
         const fullOrder = allRulesMode ?? (hasFullRuleOrderKeys(order) || hasFullRuleOrderKeys(state.ruleOrder));

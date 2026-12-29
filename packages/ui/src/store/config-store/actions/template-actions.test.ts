@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { TEMPLATES } from "@subboost/core/templates";
+import { buildDefaultSubBoostTemplateConfig } from "@subboost/core/config/defaults";
+import { validateSubBoostTemplateConfig } from "@subboost/core/templates/config-template";
 import { getBuiltinTemplateId } from "@subboost/core/templates/builtin";
 import { initialState, type ConfigState, type SubBoostTemplateConfig } from "../definitions";
-import { createTemplateActions } from "./template-actions";
+import { createTemplateActions, wouldReplaceRuleEdits } from "./template-actions";
 
 function createHarness(overrides: Record<string, unknown> = {}) {
   let state = {
@@ -28,6 +30,60 @@ function createHarness(overrides: Record<string, unknown> = {}) {
 }
 
 describe("createTemplateActions", () => {
+  it.each([false, true])("restores advanced settings and the applied ID together (mode %s)", (enabled) => {
+    const { actions, getState } = createHarness({ proxyGroupAdvancedModeEnabled: !enabled });
+    const proxyGroupAdvanced = { auto: { sourceIds: ["source-a"] } };
+    const result = validateSubBoostTemplateConfig({
+      ...buildDefaultSubBoostTemplateConfig("standard"),
+      proxyGroupAdvanced,
+      proxyGroupAdvancedModeEnabled: enabled,
+    });
+    if (!result.ok) throw new Error(result.error);
+    actions.applyTemplateConfig(result.config, "mine");
+    expect(getState()).toMatchObject({
+      appliedTemplateId: "mine",
+      template: "standard",
+      proxyGroupAdvanced,
+      proxyGroupAdvancedModeEnabled: enabled,
+    });
+  });
+
+  it.each([
+    { customRules: [{ id: "manual" }] },
+    { customRuleSets: [{ id: "user-set" }] },
+    { builtinRuleEdits: { "module:ai:openai": { enabled: false } } },
+    { ruleOrder: ["module:ai:openai"] },
+  ])("detects replacements of %j and allows partial configs that preserve the field", (patch) => {
+    const state = createHarness(patch).getState();
+    expect(wouldReplaceRuleEdits(state)).toBe(true);
+    expect(wouldReplaceRuleEdits(state, buildDefaultSubBoostTemplateConfig("standard"))).toBe(true);
+    expect(wouldReplaceRuleEdits(state, { template: "minimal" } as SubBoostTemplateConfig)).toBe(false);
+  });
+
+  it("leaves the draft untouched when reselecting the active builtin, but not a custom template based on it", () => {
+    const { actions, getState } = createHarness({
+      hiddenProxyGroups: ["ai"],
+      customRules: [{ id: "rule-1", type: "DOMAIN", value: "local.subboost.test", target: "DIRECT" }],
+      ruleOrder: ["custom-rule:rule-1"],
+      dnsYaml: "dns: {}",
+      mixedPort: 1234,
+    });
+    const before = getState();
+    actions.setTemplate("minimal");
+    expect(getState()).toBe(before);
+
+    actions.setAppliedTemplateId("custom");
+    actions.setTemplate("minimal");
+    expect(getState()).toMatchObject({
+      appliedTemplateId: getBuiltinTemplateId("minimal"),
+      hiddenProxyGroups: [],
+      customRules: [],
+      ruleOrder: [],
+      dnsYaml: before.dnsYaml,
+      mixedPort: before.mixedPort,
+    });
+  });
+
   it("switches builtin templates and resets template-specific edits", () => {
     const { actions, getState } = createHarness({
       enabledProxyGroups: ["select", "ai"],
@@ -89,11 +145,13 @@ describe("createTemplateActions", () => {
       template: "full",
       enabledProxyGroups: ["select", "ai", "google"],
       hiddenProxyGroups: [" ai ", "missing", "", "ai"],
+      proxyGroupAdvanced: { select: { hidden: true } },
       customProxyGroups: [
         {
           id: "custom-group-1",
           name: "Custom Group",
           emoji: "",
+          advanced: { hidden: true },
           groupType: "select",
         },
       ],
@@ -112,7 +170,7 @@ describe("createTemplateActions", () => {
       cnIpNoResolve: false,
       experimentalCnUseCnRuleSet: true,
       dialerProxyGroups: [
-        { id: "dialer-1", enabled: true, name: "Relay", relayNodes: ["Node A"], type: "url-test", targetNodes: ["Node B"] },
+        { id: "dialer-1", enabled: true, hidden: true, name: "Relay", relayNodes: ["Node A"], type: "url-test", targetNodes: ["Node B"] },
       ],
       proxyGroupNameOverrides: { google: "Google" },
       dnsYaml: "dns: {}",
@@ -129,12 +187,13 @@ describe("createTemplateActions", () => {
       template: "full",
       enabledProxyGroups: ["select", "google"],
       hiddenProxyGroups: ["ai"],
+      proxyGroupAdvanced: { select: { hidden: true } },
       customProxyGroups: [
         {
           id: "custom-group-1",
           name: "Custom Group",
           emoji: "",
-          advanced: {},
+          advanced: { hidden: true },
           groupType: "select",
         },
       ],

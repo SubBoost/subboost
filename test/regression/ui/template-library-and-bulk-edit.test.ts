@@ -162,14 +162,8 @@ vi.mock("@subboost/ui/components/ui/tabs", () => ({
 vi.mock("@subboost/ui/components/ui/confirm-dialog", () => ({ confirmDialog: mocks.confirmDialog }));
 vi.mock("@subboost/ui/components/ui/toaster", () => ({ toast: mocks.toast }));
 vi.mock("@subboost/ui/store/user-store", () => ({ useUserStore: () => mocks.userStore }));
-vi.mock("@subboost/ui/store/config-store", () => ({ useConfigStore: () => mocks.configStore }));
-vi.mock("@subboost/core/templates/builtin", () => ({
-  BUILTIN_TEMPLATE_IDS: {
-    minimal: "builtin-minimal",
-    standard: "builtin-standard",
-    full: "builtin-full",
-  },
-  builtinIdToType: () => null,
+vi.mock("@subboost/ui/store/config-store", () => ({
+  useConfigStore: Object.assign(() => mocks.configStore, { getState: () => mocks.configStore }),
 }));
 vi.mock("@subboost/core/time/beijing", () => ({ formatDateInBeijing: (iso: string) => `fmt:${iso}` }));
 vi.mock("@subboost/ui/product/interactions", () => ({
@@ -349,7 +343,6 @@ describe("TemplateLibrarySurface extra branch coverage", () => {
       experimentalCnUseCnRuleSet: false,
       setTemplate: vi.fn(),
       applyTemplateConfig: vi.fn(),
-      setAppliedTemplateId: vi.fn(),
     };
   });
 
@@ -425,7 +418,6 @@ describe("TemplateLibrarySurface extra branch coverage", () => {
       ...mocks.configStore,
       setTemplate: vi.fn(),
       applyTemplateConfig: vi.fn(),
-      setAppliedTemplateId: vi.fn(),
     };
     mocks.productApi = {
       templates: {
@@ -449,12 +441,32 @@ describe("TemplateLibrarySurface extra branch coverage", () => {
 
     mocks.captures.buttons.at(-1).onClick();
     await flushPromises();
-    expect(mocks.configStore.applyTemplateConfig).toHaveBeenCalledWith({ template: "full" });
+    expect(mocks.configStore.applyTemplateConfig).toHaveBeenCalledWith({ template: "full" }, "blank");
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "已应用模板：未命名模板" }));
 
     mocks.productApi = {};
     const noEngagementApi = renderQuickTemplates({}, { runEffects: true });
     expect(noEngagementApi.setters[6]).not.toHaveBeenCalled();
+  });
+
+  it("keeps the quick picker open after cancelling a config replacement", async () => {
+    mocks.configStore.builtinRuleEdits = { "module:ai:openai": { enabled: false } };
+    mocks.confirmDialog.mockResolvedValueOnce(false);
+    mocks.productApi = {
+      templates: {
+        loadMyTemplates: vi.fn(async () => [template]),
+        loadTemplateDetail: vi.fn(async () => ({ kind: "config", config: { builtinRuleEdits: {} } })),
+      },
+    };
+    const { setters } = renderQuickTemplates({ 0: "my", 2: [template] });
+    extraButtonByText("使用").onClick();
+    await flushPromises();
+    expect(mocks.confirmDialog).toHaveBeenCalledOnce();
+    expect(mocks.configStore.applyTemplateConfig).not.toHaveBeenCalled();
+    expect(mocks.interactions.templateApplied).not.toHaveBeenCalled();
+    expect(setters[0]).not.toHaveBeenCalled();
+    expect(setters[5]).toHaveBeenLastCalledWith(null);
+    expect(mocks.toast).not.toHaveBeenCalled();
   });
 
   it("does not update quick template state after cancellable effects are cleaned up", async () => {

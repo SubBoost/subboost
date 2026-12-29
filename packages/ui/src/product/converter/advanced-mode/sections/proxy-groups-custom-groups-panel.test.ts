@@ -277,13 +277,17 @@ describe("ProxyGroupsCustomGroupsPanel", () => {
     renameInput.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     expect(setters[3]).toHaveBeenCalledWith(null);
 
+    mocks.store.customProxyGroups = [{ ...customGroup, advanced: { hidden: true, includeRegex: "Fast" } }];
     renderPanel({ 0: new Set(["custom-1"]), 6: "custom-1" });
+    expect(mocks.captures.settingsDialogs[0].hidden).toBe(true);
     mocks.captures.settingsDialogs[0].onSave({
+      hidden: false,
       groupType: "load-balance",
       strategy: "round-robin",
       listener: null,
     });
     expect(mocks.store.updateCustomProxyGroup).toHaveBeenCalledWith("custom-1", {
+      advanced: { hidden: false, includeRegex: "Fast" },
       groupType: "load-balance",
       strategy: "round-robin",
     });
@@ -463,7 +467,7 @@ describe("ProxyGroupsCustomGroupsPanel", () => {
     expect(stateMock.setters[6]).toHaveBeenCalledWith("custom-1");
 
     renderPanel({ 0: new Set(["custom-1"]), 6: "custom-1" });
-    mocks.captures.settingsDialogs[0].onSave({ groupType: "select", listener: null });
+    mocks.captures.settingsDialogs[0].onSave({ groupType: "select", listener: null, hidden: false });
     expect(mocks.store.updateCustomProxyGroup).toHaveBeenCalledWith("custom-1", {
       groupType: "select",
       strategy: undefined,

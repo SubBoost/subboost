@@ -1,5 +1,6 @@
 import { formatNodeNameFromTemplate } from "../node-name-template";
 import { buildNodeContentKey, buildScopedNodeIdentityKey } from "../node-identity";
+import { getNodeEndpointError } from "../node-endpoint";
 import { stripImportedNodeControlFields } from "./imported-node-controls";
 import { isSubscriptionInfoNodeName } from "./info-node-name";
 import {
@@ -39,6 +40,109 @@ function normalizeOptionalString(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   return trimmed ? trimmed : undefined;
+}
+
+export function isDeletedNodeSnapshot(value: unknown): value is ParsedNode {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const node = value as Record<string, unknown>;
+  return Boolean(normalizeOptionalString(node.name) && normalizeOptionalString(node.type) && !getNodeEndpointError(node));
+}
+
+/** Index deletions once per batch. A detailed record supersedes its coarse origin marker. */
+export function createDeletedNodeMatcher(
+  nodes: ParsedNode[],
+  deletedNodeNames: string[],
+  deletedNodes: DeletedNodeDescriptor[] = [],
+  options: Partial<Pick<SourceRefreshDescriptor, "sourceId" | "lastTag" | "lastNameTemplate">> & {
+    saved?: boolean;
+    stateNodes?: ParsedNode[];
+  } = {}
+) {
+  const coarse = new Set(deletedNodeNames.map(normalizeOptionalString).filter((name) => name !== undefined));
+  const exact = new Map<string, Set<string>>();
+  const displays = new Map<string, Set<string>>();
+  for (const item of Array.isArray(deletedNodes) ? deletedNodes : []) {
+    const snapshot = isDeletedNodeSnapshot(item?.node) ? item.node : undefined;
+    const origin = normalizeOptionalString(item?.originName) ??
+      (snapshot && normalizeOptionalString(snapshot[ORIGIN_NAME_KEY] ?? snapshot.name));
+    if (!origin) continue;
+    const name = normalizeOptionalString(item.name);
+    if (snapshot) {
+      const key = buildScopedNodeIdentityKey(origin, snapshot);
+      const ids = getNodeSourceIds(snapshot);
+      const previous = exact.get(key);
+      // An empty set represents a snapshot with no known source.
+      if (!previous || !ids.length) {
+        exact.set(key, new Set(ids));
+      } else if (previous.size) {
+        for (const id of ids) previous.add(id);
+      }
+    } else if (name) {
+      const names = displays.get(origin) ?? new Set<string>();
+      names.add(name);
+      displays.set(origin, names);
+    } else continue;
+    coarse.delete(origin);
+  }
+
+  if (!coarse.size && !exact.size && !displays.size) return () => false;
+  const counts = new Map<string, number>();
+  const survivingKeys = new Set<string>();
+  const countOrigin = (node: ParsedNode) => {
+    const origin = getNodeOriginName(node).trim();
+    counts.set(origin, (counts.get(origin) ?? 0) + 1);
+  };
+  if (coarse.size || displays.size) {
+    // A one-source refresh can still have same-origin siblings in other sources.
+    if (options.sourceId && options.stateNodes) {
+      for (const node of options.stateNodes) {
+        const ids = getNodeSourceIds(node);
+        const origin = getNodeOriginName(node).trim();
+        const names = displays.get(origin);
+        if (ids.length && !ids.includes(options.sourceId)) {
+          if (!names) countOrigin(node);
+          continue;
+        }
+        // The provider can reuse the removed display name for a surviving connection.
+        const display = normalizeOptionalString(node.name);
+        if (names && display && !names.has(display)) {
+          survivingKeys.add(buildScopedNodeIdentityKey(origin, node));
+        }
+      }
+    }
+    // An old display marker can only identify a single remaining candidate.
+    for (const node of nodes) {
+      if (survivingKeys.size && survivingKeys.has(buildScopedNodeIdentityKey(getNodeOriginName(node), node))) continue;
+      countOrigin(node);
+    }
+  }
+
+  return (node: ParsedNode): boolean => {
+    const origin = getNodeOriginName(node).trim();
+    if (exact.size || survivingKeys.size) {
+      const key = buildScopedNodeIdentityKey(origin, node);
+      const deletedIds = exact.get(key);
+      if (deletedIds) {
+        const ids = options.sourceId ? [options.sourceId] : getNodeSourceIds(node);
+        if (!deletedIds.size || ids.every((id) => deletedIds.has(id))) return true;
+      }
+      if (survivingKeys.has(key)) return false;
+    }
+    const names = displays.get(origin);
+    if (!names && !coarse.size) return false;
+    const display = normalizeOptionalString(node.name);
+    // Only a saved list has the final unique display names for duplicate origins.
+    const ambiguous = (counts.get(origin) ?? 0) > 1;
+    if ((!ambiguous || options.saved) && display && names?.has(display)) return true;
+    if (ambiguous) return false;
+    if (coarse.has(origin)) return true;
+    if (!options.sourceId) return false;
+    if (display && coarse.has(display)) return true;
+    const previous = formatNodeNameFromTemplate({
+      originName: origin, tag: options.lastTag, template: options.lastNameTemplate,
+    });
+    return Boolean(previous && (coarse.has(previous) || names?.has(previous)));
+  };
 }
 
 export function prepareSourceParsedNodes(
@@ -108,51 +212,9 @@ export function mergeParsedSourceNodes(
     map.set(key, null);
   };
 
-  const deleted = new Set(
-    deletedNodeNames
-      .filter((name) => typeof name === "string")
-      .map((name) => name.trim())
-      .filter(Boolean)
-  );
-  const deletedNodeKeys = new Set<string>();
-  for (const item of Array.isArray(descriptor.deletedNodes) ? descriptor.deletedNodes : []) {
-    if (!item?.node) continue;
-    const node = normalizeNodeOriginName(item.node);
-    const origin = normalizeOptionalString(item.originName) ?? (getNodeOriginName(node).trim() || node.name);
-    if (!origin) continue;
-    deletedNodeKeys.add(buildScopedNodeIdentityKey(origin, node));
-  }
-
-  const freshOriginCounts = new Map<string, number>();
-  for (const rawNode of parsedNodes) {
-    const node = normalizeNodeOriginName(rawNode);
-    const origin = originOf(node);
-    if (!origin) continue;
-    freshOriginCounts.set(origin, (freshOriginCounts.get(origin) ?? 0) + 1);
-  }
-
-  const isDeleted = (node: ParsedNode, originNameRaw: string, displayNameRaw?: string): boolean => {
-    const originName = (originNameRaw || "").trim();
-    if (!originName) return false;
-    if (deletedNodeKeys.has(buildScopedNodeIdentityKey(originName, node))) return true;
-
-    // Legacy deletedNodeNames are only origin/display-name markers. When a source
-    // emits many distinct nodes with the same default origin name, a single
-    // coarse marker must not hide the entire batch.
-    if ((freshOriginCounts.get(originName) ?? 0) > 1) return false;
-
-    if (deleted.has(originName)) return true;
-
-    const displayName = typeof displayNameRaw === "string" ? displayNameRaw.trim() : "";
-    if (displayName && deleted.has(displayName)) return true;
-
-    const previousAutoName = formatNodeNameFromTemplate({
-      originName,
-      tag: lastTag,
-      template: lastNameTemplate,
-    });
-    return Boolean(previousAutoName && deleted.has(previousAutoName));
-  };
+  const isDeleted = createDeletedNodeMatcher(parsedNodes, deletedNodeNames, descriptor.deletedNodes, {
+    sourceId, lastTag, lastNameTemplate, stateNodes,
+  });
 
   const freshOrdered: ParsedNode[] = [];
   const freshSeenKeys = new Set<string>();
@@ -168,7 +230,7 @@ export function mergeParsedSourceNodes(
     const node = normalizeNodeOriginName(rawNode);
     const origin = originOf(node);
     if (!origin) continue;
-    if (isDeleted(node, origin, node.name)) continue;
+    if (isDeleted(node)) continue;
 
     const key = keyOf(node);
     if (freshSeenKeys.has(key)) continue;
@@ -337,8 +399,56 @@ export function mergeParsedSourceNodes(
   };
 
   const consumedFreshKeys = new Set<string>();
+  // Reserve exact connections before assigning the remaining siblings by order.
+  const reservedFresh = new Map<string, ParsedNode>();
+  // A provider may swap names, or reuse an old name in a batch rename.
+  // Reserve unambiguous connections before any name-based match consumes them.
+  const renamedConnections = new Map<ParsedNode, ParsedNode>();
+  if (smartNodeMatchingEnabled && !treatAsNewSource) {
+    const uniqueStored = new Map<string, ParsedNode | null>();
+    for (const stored of stateNodes) {
+      if (!getNodeSourceIds(stored).includes(sourceId)) continue;
+      const key = buildNodeContentKey(stored);
+      uniqueStored.set(key, uniqueStored.has(key) ? null : stored);
+    }
+    for (const [key, stored] of uniqueStored) {
+      if (!stored) continue;
+      const origin = freshKeyToOriginName.get(key);
+      if (!origin || origin === originOf(stored) || isSubscriptionInfoNodeName(origin) ||
+        isSubscriptionInfoNodeName(originOf(stored))) continue;
+      const matches = freshByOrigin.get(origin);
+      if (matches?.length !== 1) continue;
+      renamedConnections.set(stored, matches[0]);
+      freshByOrigin.delete(origin);
+    }
+  }
+  if (freshOrdered.length > freshByOrigin.size || descriptor.deletedNodes?.length) {
+    const storedKeys = new Set<string>();
+    for (const stored of stateNodes) {
+      const ids = getNodeSourceIds(stored);
+      if (!ids.length || ids.includes(sourceId)) storedKeys.add(keyOf(stored));
+    }
+    for (const [origin, list] of freshByOrigin) {
+      const remaining = list.filter((fresh) => {
+        const key = keyOf(fresh);
+        if (!storedKeys.has(key)) return true;
+        reservedFresh.set(key, fresh);
+        return false;
+      });
+      freshByOrigin.set(origin, remaining);
+    }
+  }
   const originConsumed = new Map<string, number>();
-  const takeFresh = (originName: string): ParsedNode | null => {
+  const takeFresh = (originName: string, stored: ParsedNode): ParsedNode | null => {
+    if (reservedFresh.size && originOf(stored) === originName) {
+      const key = keyOf(stored);
+      const reserved = reservedFresh.get(key);
+      if (reserved) {
+        reservedFresh.delete(key);
+        consumedFreshKeys.add(key);
+        return reserved;
+      }
+    }
     const list = freshByOrigin.get(originName);
     if (!list || list.length === 0) return null;
     const idx = originConsumed.get(originName) ?? 0;
@@ -370,8 +480,11 @@ export function mergeParsedSourceNodes(
     if (sourceIds.includes(sourceId)) {
       hadExistingSourceNodes = true;
       const previousOriginName = originOf(node);
-      const originName = resolveOriginName(node, { allowDisplayNameFallback, sourceLinked: true }) ?? previousOriginName;
-      const fresh = originName ? takeFresh(originName) : null;
+      const renamed = renamedConnections.get(rawNode);
+      const originName = renamed ? originOf(renamed) :
+        resolveOriginName(node, { allowDisplayNameFallback, sourceLinked: true }) ?? previousOriginName;
+      const fresh = renamed ?? (originName ? takeFresh(originName, node) : null);
+      if (renamed) consumedFreshKeys.add(keyOf(renamed));
 
       const base = withoutNodeSourceIds(node, removed);
       if (!fresh) {
@@ -398,7 +511,7 @@ export function mergeParsedSourceNodes(
       const originName = resolveOriginName(node, { allowDisplayNameFallback });
       if (originName && freshOriginNames.has(originName)) {
         hadExistingSourceNodes = true;
-        const fresh = takeFresh(originName);
+        const fresh = takeFresh(originName, node);
         if (!fresh) {
           continue;
         }

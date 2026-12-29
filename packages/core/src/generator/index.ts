@@ -42,6 +42,7 @@ import { buildPolicyTargetContext } from "./policy-targets";
 import { resolveGroupListenerEntries, type GroupListenerTargetResolution } from "./group-listeners";
 import { buildScopedNodeIdentityKey } from "../node-identity";
 import { getNodeOriginName, getNodeSourceIds, ORIGIN_NAME_KEY } from "../subscription/node-source-state";
+import { isSubscriptionInfoNode } from "../subscription/info-node-name";
 
 export interface GenerateOptions {
   nodes: ParsedNode[];
@@ -181,6 +182,15 @@ function ensureUniqueProxyNames(nodes: ParsedNode[]): ParsedNode[] {
   });
 }
 
+function hasGroupOverridesBeyondVisibility(groups: Record<string, ProxyGroupAdvancedConfig>): boolean {
+  return Object.entries(groups).some(([id, advanced]) => {
+    // 保存显示设置时，弹窗也会提交当前组类型。
+    const { hidden: _hidden, groupType, ...overrides } = advanced ?? {};
+    return Object.keys(overrides).length > 0 ||
+      (groupType !== undefined && groupType !== PROXY_GROUP_MODULES.find((module) => module.id === id)?.groupType);
+  });
+}
+
 /**
  * 生成完整的 Clash 配置
  */
@@ -260,7 +270,7 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     !dialerProxyGroups.length &&
     !customProxyGroups.length &&
     !customRuleSets.length &&
-    !Object.keys(proxyGroupAdvanced).length &&
+    !hasGroupOverridesBeyondVisibility(proxyGroupAdvanced) &&
     !Object.keys(builtinRuleEdits ?? {}).length;
   const seenConnections = new Set<string>();
   const outputCandidates = canCleanConnections ? supportedNodes.filter((node) => {
@@ -492,7 +502,7 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
 
   const { availablePolicyTargets, fallbackPolicyTarget } = buildPolicyTargetContext(
     proxyGroups.map((group) => group.name),
-    outputNodes.filter((node) => !isSubscriptionInfoNodeName(node.name)).map((node) => node.name),
+    outputNodes.filter((node) => !isSubscriptionInfoNode(node)).map((node) => node.name),
   );
   const resolvedListeners = (() => {
     const baseListeners = baseTopLevelPatch.listeners;

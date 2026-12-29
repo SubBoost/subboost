@@ -37,7 +37,8 @@ type DragOverGroup = {
 } | null;
 
 function getDisplayName(name: string) {
-  return name.replace(/^\S+\s+/, "");
+  // Only a standalone icon is decorative. Country codes and words belong to the name.
+  return name.replace(/^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]+)\s+/u, "");
 }
 
 function formatDefaultProxy(proxyName: string) {
@@ -165,6 +166,8 @@ export function ProxyGroupsPreview({
         const dragOverPosition = isDragOver ? dragOverGroup?.position : null;
         const relayNodes = group.dialer?.relayNodes || [];
         const targetNodes = group.dialer?.targetNodes || [];
+        const displayName = getDisplayName(group.name);
+        const defaultLabel = getDefaultLabelForGroup(group.name);
 
         return (
           <div
@@ -187,7 +190,7 @@ export function ProxyGroupsPreview({
             )}
             <div
               role="group"
-              aria-label={`${getDisplayName(group.name)} 代理组`}
+              aria-label={`${displayName} 代理组`}
               onDragOver={(e) => {
                 if (!canReorderGroups) return;
                 const activeId = (
@@ -337,32 +340,34 @@ export function ProxyGroupsPreview({
               )}
 
               <span className="text-sm">{group.emoji}</span>
-              <span className="text-xs font-medium flex-1 min-w-0 flex flex-wrap items-center gap-x-2">
-                <span className="truncate">{getDisplayName(group.name)}</span>
-                {isDialerGroup && (
-                  <span className="text-[10px] text-warning-detail-fg">
-                    中转节点: {relayNodes.length} · 落地节点:{" "}
-                    {targetNodes.length}
-                  </span>
-                )}
-              </span>
-
-              <div className="flex items-center gap-1.5">
-                {getGroupIcon(group.groupType)}
-                <span className="text-[10px] text-fg-60">
-                  {getGroupTypeLabel(group.groupType)}
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <span className="text-xs font-medium flex-auto min-w-0 flex flex-wrap items-center gap-x-2">
+                  <span className="wrap-anywhere">{displayName}</span>
+                  {isDialerGroup && (
+                    <span className="text-[10px] text-warning-detail-fg">
+                      中转节点: {relayNodes.length} · 落地节点:{" "}
+                      {targetNodes.length}
+                    </span>
+                  )}
                 </span>
-                {group.groupType === "load-balance" && getStrategyLabel(group.strategy) && (
-                  <span className="text-[10px] text-fg-50">
-                    策略：{getStrategyLabel(group.strategy)}
+
+                <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  {getGroupIcon(group.groupType)}
+                  <span className="text-[10px] text-fg-60">
+                    {getGroupTypeLabel(group.groupType)}
                   </span>
-                )}
-                {getDefaultLabelForGroup(group.name) && (
-                  <span className="text-[10px] text-fg-50">
-                    默认：{getDefaultLabelForGroup(group.name)}
-                  </span>
-                )}
-              </div>
+                  {group.groupType === "load-balance" && getStrategyLabel(group.strategy) && (
+                    <span className="text-[10px] text-fg-50">
+                      策略：{getStrategyLabel(group.strategy)}
+                    </span>
+                  )}
+                  {defaultLabel && (
+                    <span className="wrap-anywhere text-[10px] text-fg-50">
+                      默认：{defaultLabel}
+                    </span>
+                  )}
+                </span>
+              </span>
               </button>
             </div>
 

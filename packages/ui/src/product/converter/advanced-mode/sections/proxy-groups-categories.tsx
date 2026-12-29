@@ -96,7 +96,7 @@ export function ProxyGroupsCategories() {
     () => resolveNodeNameFilter(nodes, nodeNameFilter).effectiveNodes,
     [nodeNameFilter, nodes],
   );
-  const policyContext = React.useMemo(() => getGeneratedPolicyTargetContext(generatedYaml), [generatedYaml]);
+  const policyContext = React.useMemo(() => getGeneratedPolicyTargetContext(generatedYaml, nodes), [generatedYaml, nodes]);
   const literalTargetNames = React.useMemo(() => [...customProxyGroups.map((group) => group.name), ...(policyContext?.availablePolicyTargets || [])], [customProxyGroups, policyContext]);
   const [editingModuleId, setEditingModuleId] = React.useState<string | null>(
     null,
@@ -615,11 +615,13 @@ export function ProxyGroupsCategories() {
             groupType={(advancedConfig.groupType ?? settingsModule.groupType) as ProxyGroupGroupType}
             strategy={advancedConfig.strategy}
             testUrl={advancedConfig.testUrl}
+            hidden={advancedConfig.hidden}
             listenerTarget={target}
             listenerBinding={findGroupListenerBinding(groupListeners, target)}
             conflictState={listenerConflictState}
-            onSave={({ groupType, strategy, listener, testUrl }) => {
+            onSave={({ groupType, strategy, listener, testUrl, hidden }) => {
               updateProxyGroupAdvanced(settingsModule.id, {
+                hidden,
                 testUrl,
                 groupType,
                 ...(groupType === "load-balance"

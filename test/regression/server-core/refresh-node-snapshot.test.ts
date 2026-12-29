@@ -299,13 +299,17 @@ describe("public refreshNodeSnapshot extra branch coverage", () => {
     });
 
     expect(fetchUrlNodes).toHaveBeenCalledTimes(4);
-    expect(fetchUrlUserInfo).toHaveBeenCalledTimes(2);
+    expect(fetchUrlUserInfo).toHaveBeenCalledTimes(3);
     expect(fetchUrlUserInfo).toHaveBeenCalledWith(expect.objectContaining({ id: "provider" }));
     expect(fetchUrlUserInfo).toHaveBeenCalledWith(expect.objectContaining({ id: "url-e" }));
-    expect(fetchUrlUserInfo).not.toHaveBeenCalledWith(expect.objectContaining({ id: "url-d" }));
-    expect(result.subscriptionInfo.upload).toBeGreaterThan(0);
-    expect(result.subscriptionInfo.download).toBeGreaterThan(0);
-    expect(result.subscriptionInfo.total).toBeGreaterThan(0);
+    expect(fetchUrlUserInfo).toHaveBeenCalledWith(expect.objectContaining({ id: "url-d" }));
+    expect(fetchUrlUserInfo).not.toHaveBeenCalledWith(expect.objectContaining({ id: "url-a" }));
+    expect(fetchUrlUserInfo).not.toHaveBeenCalledWith(expect.objectContaining({ id: "url-b" }));
+    expect(result.subscriptionInfo).toMatchObject({
+      upload: 2048 + 8192 + 32768 + 131072,
+      download: 4096 + 16384 + 65536 + 262144,
+      total: 1048576 + 2097152 + 4194304 + 8388608,
+    });
     expect(result.subscriptionInfo).not.toHaveProperty("profileWebPageUrl");
     expect(result.subscriptionInfo).not.toHaveProperty("planName");
     expect(result.savedSources.find((source) => source.id === "url-a")).toHaveProperty("subscriptionUserInfo");

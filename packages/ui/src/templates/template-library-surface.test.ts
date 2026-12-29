@@ -89,8 +89,9 @@ vi.mock("@subboost/ui/components/ui/tabs", () => ({
 vi.mock("@subboost/ui/components/ui/confirm-dialog", () => ({ confirmDialog: mocks.confirmDialog }));
 vi.mock("@subboost/ui/components/ui/toaster", () => ({ toast: mocks.toast }));
 vi.mock("@subboost/ui/store/user-store", () => ({ useUserStore: () => mocks.userStore }));
-vi.mock("@subboost/ui/store/config-store", () => ({ useConfigStore: () => mocks.configStore }));
-vi.mock("@subboost/core/templates/builtin", () => ({ builtinIdToType: (id: string) => (id === "builtin-minimal" ? "minimal" : null) }));
+vi.mock("@subboost/ui/store/config-store", () => ({
+  useConfigStore: Object.assign(() => mocks.configStore, { getState: () => mocks.configStore }),
+}));
 vi.mock("@subboost/core/time/beijing", () => ({ formatDateInBeijing: (iso: string) => `fmt:${iso}` }));
 vi.mock("@subboost/ui/product/interactions", () => ({
   ProductInteractionAdapterProvider: (props: any) => props.children,
@@ -220,8 +221,11 @@ describe("TemplateLibrarySurface", () => {
     mocks.userStore = { user: { id: "user-1", isAdmin: true }, fetchUser: vi.fn() };
     mocks.configStore = {
       template: "minimal",
+      appliedTemplateId: "mine",
       enabledProxyGroups: ["Auto"],
       hiddenProxyGroups: [],
+      proxyGroupAdvanced: { auto: { sourceIds: ["source-a"] } },
+      proxyGroupAdvancedModeEnabled: false,
       customProxyGroups: [],
       customRuleSets: [],
       builtinRuleEdits: {},
@@ -239,7 +243,6 @@ describe("TemplateLibrarySurface", () => {
       experimentalCnUseCnRuleSet: false,
       setTemplate: vi.fn(),
       applyTemplateConfig: vi.fn(),
-      setAppliedTemplateId: vi.fn(),
     };
   });
 
@@ -280,8 +283,7 @@ describe("TemplateLibrarySurface", () => {
     expect(mocks.router.push).toHaveBeenCalledWith("/");
 
     await mocks.captures.cards[1].onApply();
-    expect(mocks.configStore.setAppliedTemplateId).toHaveBeenCalledWith("tpl-config");
-    expect(mocks.configStore.applyTemplateConfig).toHaveBeenCalledWith({ template: "minimal" });
+    expect(mocks.configStore.applyTemplateConfig).toHaveBeenCalledWith({ template: "minimal" }, "tpl-config");
     expect(adapter.interactions.templateApplied).toHaveBeenCalledWith({ source: "catalog", kind: "config", result: "success" });
 
     await mocks.captures.cards[2].onApply();
@@ -353,6 +355,8 @@ describe("TemplateLibrarySurface", () => {
         config: expect.objectContaining({
           schema: "subboost-template-config/v1",
           template: "minimal",
+          proxyGroupAdvanced: { auto: { sourceIds: ["source-a"] } },
+          proxyGroupAdvancedModeEnabled: false,
           mixedPort: 7890,
         }),
       })
@@ -373,10 +377,10 @@ describe("TemplateLibrarySurface", () => {
     await mocks.captures.uploadDialog.onUpload();
     expect(noPublicAdapter.uploadTemplate).toHaveBeenCalledWith(expect.objectContaining({ isPublic: false }));
 
-    const privateAdapter = createAdapter();
-    renderSurface(privateAdapter, { 2: "my", 6: true, 7: "Private", 9: true, 10: false });
+    const { setters } = renderSurface(createAdapter(), { 2: "my", 6: true, 7: "Private", 9: true, 10: false });
     await mocks.captures.uploadDialog.onUpload();
-    expect(privateAdapter.loadTemplates).toHaveBeenCalledWith("my");
+    expect(setters[14]).toHaveBeenCalledWith(expect.any(Function));
+    expect(setters[2]).not.toHaveBeenCalled();
   });
 
   it("renders loading, empty, disabled tabs, and guest upload states", () => {
@@ -442,5 +446,81 @@ describe("TemplateLibrarySurface", () => {
     mocks.userStore = { user: null, fetchUser: vi.fn() };
     const guarded = renderSurface(createAdapter(), { 2: "my" }, { runEffects: true });
     expect(guarded.setters[2]).toHaveBeenCalledWith("default");
+  });
+
+  it("ignores a late list and loading state after switching tabs", async () => {
+    const { setters } = renderSurface(createAdapter(), {}, { runEffects: true, runEffectCleanups: true });
+    await flushPromises();
+    expect(setters[3]).not.toHaveBeenCalledWith(templates);
+    expect(setters[4]).not.toHaveBeenCalledWith(false);
+  });
+
+  it("keeps a cancelled list failure from clearing the next tab", async () => {
+    const adapter = createAdapter();
+    adapter.loadTemplates.mockRejectedValue(new Error("stale"));
+    const { setters } = renderSurface(adapter, {}, { runEffects: true, runEffectCleanups: true });
+    await flushPromises();
+    expect(setters[3]).not.toHaveBeenCalled();
+    expect(setters[4]).not.toHaveBeenCalledWith(false);
+  });
+
+  it("ignores a late detail response after a newer choice or draft reset", async () => {
+    const adapter = createAdapter();
+    renderSurface(adapter, { 3: templates });
+    mocks.captures.cards[1].onApply();
+    mocks.captures.cards[0].onApply();
+    await flushPromises();
+    expect(mocks.configStore.setTemplate).toHaveBeenCalledWith("minimal");
+    expect(mocks.router.push).toHaveBeenCalledOnce();
+    mocks.captures.cards[1].onApply();
+    mocks.configStore = { ...mocks.configStore, draftRevision: 1 };
+    await flushPromises();
+    expect(mocks.configStore.applyTemplateConfig).not.toHaveBeenCalled();
+    expect(adapter.interactions.templateApplied).not.toHaveBeenCalled();
+    expect(mocks.router.push).toHaveBeenCalledOnce();
+  });
+
+  it("checks the latest edits after loading and applies only after confirmation", async () => {
+    const adapter = createAdapter();
+    const config = { customRuleSets: [] };
+    adapter.loadTemplateDetail.mockResolvedValue({ kind: "config", config });
+    renderSurface(adapter, { 3: templates });
+    mocks.captures.cards[1].onApply();
+    mocks.configStore = { ...mocks.configStore, customRuleSets: [{ id: "user-set" }] };
+    await flushPromises();
+    expect(mocks.confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ confirmText: "应用模板" }));
+    expect(mocks.configStore.applyTemplateConfig).toHaveBeenCalledWith(config, "tpl-config");
+    expect(mocks.router.push).toHaveBeenCalledWith("/");
+  });
+
+  it("returns to the editor without resetting an active builtin", async () => {
+    mocks.configStore.appliedTemplateId = "builtin-minimal";
+    mocks.configStore.customRules = [{ id: "custom" }];
+    renderSurface(createAdapter(), { 3: templates });
+    mocks.captures.cards[0].onApply();
+    await flushPromises();
+    expect(mocks.confirmDialog).not.toHaveBeenCalled();
+    expect(mocks.configStore.setTemplate).not.toHaveBeenCalled();
+    expect(mocks.router.push).toHaveBeenCalledWith("/");
+  });
+
+  it("leaves the current draft and navigation alone on cancelling builtin or config replacement", async () => {
+    mocks.configStore.appliedTemplateId = "mine";
+    mocks.configStore.ruleOrder = ["module:ai:openai"];
+    mocks.confirmDialog.mockResolvedValue(false);
+    const adapter = createAdapter();
+    adapter.loadTemplateDetail.mockResolvedValue({ kind: "config", config: { ruleOrder: [] } });
+    renderSurface(adapter, { 3: templates });
+    mocks.captures.cards[0].onApply();
+    await flushPromises();
+    mocks.captures.cards[1].onApply();
+    await flushPromises();
+    expect(mocks.confirmDialog).toHaveBeenCalledTimes(2);
+    expect(mocks.configStore.setTemplate).not.toHaveBeenCalled();
+    expect(mocks.configStore.applyTemplateConfig).not.toHaveBeenCalled();
+    expect(mocks.configStore.appliedTemplateId).toBe("mine");
+    expect(adapter.interactions.templateApplied).not.toHaveBeenCalled();
+    expect(adapter.interactions.templateSelected).not.toHaveBeenCalled();
+    expect(mocks.router.push).not.toHaveBeenCalled();
   });
 });

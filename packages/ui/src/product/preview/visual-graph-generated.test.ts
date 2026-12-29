@@ -42,7 +42,7 @@ describe("generated visual preview", () => {
       expect(html).toContain("共 1 个");
       expect(html).toContain(`title="HK ${included}"`);
       expect(html).not.toContain(`HK ${omitted}`);
-      expect(html).toContain(`默认：${included}`);
+      expect(html).toContain(`默认：HK ${included}`);
     }
   });
 });

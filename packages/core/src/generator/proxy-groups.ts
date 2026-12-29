@@ -17,7 +17,7 @@ import type {
   RuleProvider,
 } from "@subboost/core/types/config";
 import { resolveProxyGroupMembers } from "@subboost/core/proxy-group-advanced";
-import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
+import { isSubscriptionInfoNode, isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
 
 import { PROXY_GROUP_MODULES, type ProxyGroupModule, type ProxyGroupRule } from "./proxy-group-modules";
 import {
@@ -136,8 +136,13 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
   const providerUse = proxyProviderNames.length > 0 ? { use: proxyProviderNames } : {};
   const nodeNames = nodes.map((n) => n.name);
   // 业务组/测速组需要过滤掉“信息节点”，仅在 🚀 节点选择 中保留显示
-  const filteredNodeNames = nodeNames.filter((n) => !isSubscriptionInfoNodeName(n));
+  const policyNodes = nodes.filter((node) => !isSubscriptionInfoNode(node));
+  const filteredNodeNames = policyNodes.map((node) => node.name);
   const groups: ProxyGroup[] = [];
+  const appendGroup = (group: ProxyGroup, advanced?: ProxyGroupAdvancedConfig) => {
+    if (advanced?.hidden === true) group.hidden = true;
+    groups.push(group);
+  };
   const processedModules = new Set<string>();
   const leadingCustomProxyGroups = activeCustomProxyGroups.filter(usesFilteredNodeMembers);
   const inlineCustomProxyGroups = activeCustomProxyGroups.filter((group) => !usesFilteredNodeMembers(group));
@@ -207,7 +212,9 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
     resolveProxyGroupMembers({
       defaultProxyNames,
       availableProxyNames: availableMemberProxyNames,
-      nodes,
+      // Explicit member references must respect the same eligibility as defaults.
+      nodes: self.kind === "module" && self.id === "select" && (advanced?.groupType ?? "select") === "select"
+        ? nodes : policyNodes,
       moduleNames,
       customProxyGroups: activeCustomProxyGroups,
       advanced,
@@ -236,6 +243,7 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
   const generateGroup = (module: ProxyGroupModule) => {
     const moduleName = resolveModuleNameFromModule(module, proxyGroupNameOverrides);
     const advanced = proxyGroupAdvanced[module.id];
+    const appendModule = (group: ProxyGroup) => appendGroup(group, advanced);
     const groupType: ProxyGroupGroupType = advanced?.groupType ?? module.groupType;
     switch (groupType) {
       case "select":
@@ -246,7 +254,7 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
             "REJECT",
             ...nodeNames
           );
-          groups.push({
+          appendModule({
             name: moduleName,
             type: "select",
             // “节点选择”组本身不应包含自己；默认先走“⚡ 自动选择”更符合开箱即用
@@ -259,7 +267,7 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
           });
         } else {
           const defaultProxies = moduleBaseProxies.filter((target) => target !== moduleName);
-          groups.push({
+          appendModule({
             name: moduleName,
             type: "select",
             proxies: resolveGroupProxyNames(defaultProxies, advanced, {
@@ -273,7 +281,7 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
         break;
 
       case "url-test":
-          groups.push(createGeneratedProxyGroup(
+          appendModule(createGeneratedProxyGroup(
             moduleName,
             groupType,
             resolveGroupProxyNames(filteredNodeNames, advanced, {
@@ -286,7 +294,7 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
         break;
 
       case "fallback":
-        groups.push(createGeneratedProxyGroup(
+        appendModule(createGeneratedProxyGroup(
           moduleName,
           groupType,
           resolveGroupProxyNames(filteredNodeNames, advanced, {
@@ -298,7 +306,7 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
         break;
 
       case "load-balance":
-        groups.push(createGeneratedProxyGroup(
+        appendModule(createGeneratedProxyGroup(
           moduleName,
           groupType,
           resolveGroupProxyNames(filteredNodeNames, advanced, {
@@ -313,7 +321,7 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
       case "reject-first":
         {
           const defaultProxies = fallbackTargets("REJECT", "DIRECT", selectTarget).filter((target) => target !== moduleName);
-          groups.push({
+          appendModule({
             name: moduleName,
             type: "select",
             proxies: resolveGroupProxyNames(defaultProxies, advanced, {
@@ -336,7 +344,7 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
             autoTarget,
             ...filteredNodeNames
           ).filter((target) => target !== moduleName);
-          groups.push({
+          appendModule({
             name: moduleName,
             type: "select",
             // 私有网络/国内服务：默认 DIRECT，但也提供自动选择
@@ -428,7 +436,7 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
   };
 
   for (const customGroup of leadingCustomProxyGroups) {
-    groups.push(createCustomProxyGroup(customGroup));
+    appendGroup(createCustomProxyGroup(customGroup), customGroup.advanced);
   }
 
   // 按 PROXY_GROUP_ORDER 顺序生成代理组
@@ -438,7 +446,7 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
     if (!insertedCustom && moduleId === "ai" && inlineCustomProxyGroups.length > 0) {
       insertedCustom = true;
       for (const customGroup of inlineCustomProxyGroups) {
-        groups.push(createCustomProxyGroup(customGroup));
+        appendGroup(createCustomProxyGroup(customGroup), customGroup.advanced);
       }
     }
 
@@ -462,7 +470,7 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
   // 若未命中插入点（例如未来移除 private），则追加到末尾
   if (!insertedCustom && inlineCustomProxyGroups.length > 0) {
     for (const customGroup of inlineCustomProxyGroups) {
-      groups.push(createCustomProxyGroup(customGroup));
+      appendGroup(createCustomProxyGroup(customGroup), customGroup.advanced);
     }
   }
 
@@ -482,7 +490,7 @@ export function generateRuleProviders(options: ProxyGroupGenerateOptions): Recor
   const enabledSet = new Set(enabledModules);
   const activation = createRuleTargetActivation({
     ...options,
-    availablePolicyTargets: options.availablePolicyTargets ?? options.nodes.map((node) => node.name),
+    availablePolicyTargets: options.availablePolicyTargets ?? options.nodes.filter((node) => !isSubscriptionInfoNode(node)).map((node) => node.name),
   });
   const referencedIds = new Set((options.customRules || [])
     .filter((rule) => activation.customTargetActive(rule.target))

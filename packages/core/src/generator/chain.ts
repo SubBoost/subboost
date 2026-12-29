@@ -47,7 +47,7 @@ export function generateDialerProxyGroups(
         testUrl: group.group.type === "url-test" ? group.group.testUrl || testUrl : testUrl,
         testInterval,
         strategy: group.group.strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY,
-        extraFields: providerUse,
+        extraFields: group.group.hidden === true ? { ...providerUse, hidden: true } : providerUse,
         urlTestLazy: true,
       });
     });

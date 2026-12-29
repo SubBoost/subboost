@@ -195,6 +195,7 @@ export function normalizeProxyGroupAdvancedConfig(value: unknown): ProxyGroupAdv
   const memberOrder = normalizeMemberList(item.memberOrder);
   const testUrl = normalizeGroupTestUrl(item.testUrl);
   return {
+    ...(item.hidden === true ? { hidden: true } : {}),
     ...(testUrl ? { testUrl } : {}),
     ...(sourceIds.length > 0 ? { sourceIds } : {}),
     ...(regions.length > 0 ? { regions } : {}),

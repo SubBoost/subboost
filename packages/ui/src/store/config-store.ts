@@ -24,6 +24,8 @@ import {
   normalizePersistedConfigState,
   partializeConfigState,
   prepareConfigDraftScope,
+  restoreConfigDraft,
+  type ConfigDraft,
 } from "./config-store/persistence";
 
 export {
@@ -48,7 +50,7 @@ let activeConfigDraftStorageName = CONFIG_DRAFT_GUEST_STORAGE_NAME;
 const configDraftStorage = createSafeConfigDraftStorage();
 
 export const useConfigStore = create<ConfigState & ConfigActions>()(
-  persist<ConfigState & ConfigActions, [], [], Partial<ConfigState>>(
+  persist<ConfigState & ConfigActions, [], [], ConfigDraft>(
     (set, get) => {
       type StoreState = ConfigState & ConfigActions;
 
@@ -84,12 +86,15 @@ export const useConfigStore = create<ConfigState & ConfigActions>()(
     {
       name: CONFIG_DRAFT_GUEST_STORAGE_NAME,
       version: CONFIG_DRAFT_STORAGE_VERSION,
-      storage: createJSONStorage<Partial<ConfigState>>(() => configDraftStorage),
+      storage: createJSONStorage<ConfigDraft>(() => configDraftStorage),
       migrate: (persistedState, version) =>
         normalizePersistedConfigState(persistedState, {
           discardDraft: !isCompatibleConfigDraftVersion(version),
         }),
       partialize: partializeConfigState,
+      merge: (persisted, current) => persisted == null
+        ? current
+        : { ...current, ...restoreConfigDraft(normalizePersistedConfigState(persisted)) },
     }
   )
 );
@@ -102,6 +107,10 @@ export function setConfigDraftUserScope(userId: string | null | undefined) {
 
   activeConfigDraftStorageName = storageName;
   useConfigStore.persist.setOptions({ name: storageName });
-  useConfigStore.setState((current) => ({ ...initialState, ...state, draftRevision: current.draftRevision + 1 }));
+  useConfigStore.setState((current) => ({
+    ...initialState,
+    ...restoreConfigDraft(state),
+    draftRevision: current.draftRevision + 1,
+  }));
   useConfigStore.getState().generateConfig();
 }

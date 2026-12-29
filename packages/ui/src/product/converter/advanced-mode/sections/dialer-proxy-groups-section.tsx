@@ -676,16 +676,16 @@ export function DialerProxyGroupsSection({
             groupType={settingsGroup.type}
             strategy={settingsGroup.strategy}
             testUrl={settingsGroup.testUrl}
+            hidden={settingsGroup.hidden}
             listenerTarget={target}
             listenerBinding={findGroupListenerBinding(groupListeners, target)}
             conflictState={listenerConflictState}
-            onSave={({ groupType, strategy, listener, testUrl }) => {
+            onSave={({ groupType, strategy, listener, testUrl, hidden }) => {
               updateDialerProxyGroup(settingsGroup.id, {
+                hidden: hidden || undefined,
                 testUrl,
                 type: groupType,
-                ...(groupType === "load-balance"
-                  ? { strategy: strategy ?? settingsGroup.strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY }
-                  : { strategy: undefined }),
+                strategy: groupType === "load-balance" ? strategy ?? settingsGroup.strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY : undefined,
               });
               setGroupListener(target, listener);
             }}

@@ -356,6 +356,8 @@ export function buildSubscriptionFetchCallbacks() {
       };
     },
     fetchUrlUserInfo: async (source: SavedSource) => {
+      // Ordinary imports already handle userinfo within their request budget.
+      if (!source.useProxyProviders) return undefined;
       return fetchSourceUserInfoHeadersDirect(source);
     },
   };

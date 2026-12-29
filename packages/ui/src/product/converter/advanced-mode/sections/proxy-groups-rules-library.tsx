@@ -39,6 +39,7 @@ export function ProxyGroupsRulesLibrary() {
     customProxyGroups = [],
     proxyGroupNameOverrides = {},
     generatedYaml,
+    nodes,
   } = useConfigStore();
   const interactions = useProductInteractionAdapter();
 
@@ -71,7 +72,7 @@ export function ProxyGroupsRulesLibrary() {
     () => customProxyGroups.filter((group) => group.enabled !== false),
     [customProxyGroups],
   );
-  const policyContext = React.useMemo(() => getGeneratedPolicyTargetContext(generatedYaml), [generatedYaml]);
+  const policyContext = React.useMemo(() => getGeneratedPolicyTargetContext(generatedYaml, nodes), [generatedYaml, nodes]);
   const resolvePolicyTarget = React.useMemo(() => createPolicyTargetResolver(policyContext), [policyContext]);
   const literalTargetNames = React.useMemo(() => [
     ...customProxyGroups.map((group) => group.name), ...(policyContext?.availablePolicyTargets || []),

@@ -94,7 +94,7 @@ const CONFLICT_STATE = {
   groupListeners: [{ id: "gl-other", target: { kind: "custom" as const, id: "c1" }, port: 9300 }],
 };
 
-// state 索引：0=draftType 1=draftStrategy 2=listenerOn 3=portInput 4=allowLan 5=draftTestUrl
+// state 索引：0=draftType 1=draftStrategy 2=listenerOn 3=portInput 4=allowLan 5=draftTestUrl 6=draftSharedHealthChecks 7=draftHidden
 function renderDialog(overrides: Record<number, unknown> = {}, props: Record<string, unknown> = {}) {
   stateMock.enabled = true;
   stateMock.callIndex = 0;
@@ -128,6 +128,27 @@ function renderDialog(overrides: Record<number, unknown> = {}, props: Record<str
 }
 
 describe("GroupAdvancedSettingsDialog", () => {
+  it("drafts client visibility until saved and restores the saved setting", () => {
+    const onSave = vi.fn();
+    const toggle = () => mocks.captures.switchFields.find((field) => field.label === "在客户端隐藏");
+    const { setters } = renderDialog({}, { onSave });
+    expect(toggle().checked).toBe(false);
+    expect(toggle().description).toContain("客户端支持");
+    toggle().onCheckedChange(true);
+    expect(setters[7]).toHaveBeenCalledWith(true);
+    mocks.captures.buttons.find((button) => button.children === "取消").onClick();
+    expect(onSave).not.toHaveBeenCalled();
+
+    renderDialog({ 7: true }, { onSave });
+    mocks.captures.buttons.find((button) => button.children === "保存").onClick();
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ hidden: true }));
+    renderDialog({}, { hidden: true, groupType: "url-test" });
+    expect(toggle().checked).toBe(true);
+    renderDialog({ 7: false }, { hidden: true, onSave });
+    mocks.captures.buttons.find((button) => button.children === "保存").onClick();
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ hidden: false }));
+  });
+
   it("shares one saved switch value across automatic groups and cancels drafts", () => {
     useConfigStore.setState({ sharedHealthChecks: false });
     renderDialog({ 0: "url-test", 6: true });
@@ -205,6 +226,7 @@ describe("GroupAdvancedSettingsDialog", () => {
     expect(saveButton.disabled).toBe(false);
     saveButton.onClick();
     expect(onSave).toHaveBeenCalledWith({
+      hidden: false,
       groupType: "load-balance",
       strategy: "round-robin",
       listener: { port: 7891, enabled: true, allowLan: true },
@@ -289,6 +311,7 @@ describe("GroupAdvancedSettingsDialog", () => {
     );
     expect(withLan.html).toContain("amber");
     expect(mocks.captures.switchFields.map((field: any) => field.label)).toEqual([
+      "在客户端隐藏",
       "监听端口",
       "允许其他设备访问",
     ]);

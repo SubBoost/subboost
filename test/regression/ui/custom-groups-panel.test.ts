@@ -283,6 +283,7 @@ describe("public ProxyGroupsCustomGroupsPanel extra branch coverage", () => {
     renderPanel({ 6: "custom-1" });
     mocks.captures.settingsDialogs[0].onSave({
       groupType: "load-balance",
+      hidden: false,
       listener: null,
       strategy: undefined,
     });
