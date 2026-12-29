@@ -33,7 +33,7 @@ function normalizeAsciiFileNameBase(name: string): string {
   );
 }
 
-function serializeSubscriptionUserInfo(subscriptionInfo: SubscriptionResponseInfo): string | null {
+export function serializeSubscriptionUserInfo(subscriptionInfo: SubscriptionResponseInfo): string | null {
   const parts: string[] = [];
   if (subscriptionInfo.upload !== undefined) parts.push(`upload=${subscriptionInfo.upload}`);
   if (subscriptionInfo.download !== undefined) parts.push(`download=${subscriptionInfo.download}`);

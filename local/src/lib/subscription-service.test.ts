@@ -597,7 +597,7 @@ describe("local subscription service", () => {
       error: "HTTP 500",
     });
 
-    await expect(callbacks.fetchUrlUserInfo({ id: "source-1", type: "url", content: "", userinfoUrl: "x" } as any)).resolves.toEqual({
+    await expect(callbacks.fetchUrlUserInfo({ id: "source-1", type: "url", content: "", useProxyProviders: true, userinfoUrl: "x" })).resolves.toEqual({
       "subscription-userinfo": "upload=1; total=2048",
     });
 
