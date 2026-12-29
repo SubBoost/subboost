@@ -192,6 +192,7 @@ describe("editing subscription loader state normalization", () => {
     const deletedNodes = [{
       originName: "Shared", name: "Shared", node: removed, listenerPort: 41001,
       dialerRelayGroupIds: ["relay"], dialerTargetGroupIds: ["target"],
+      groupMemberships: [{ kind: "module", id: "auto", field: "excludedMembers", index: 0 }],
     }];
     const setSources = useSavedSubscription([live, { ...removed, name: "Stale" }], {
       deletedNodes, deletedNodeNames: ["Shared"], listenerPorts: { "Shared (2)": 41002, Stale: 41001 },

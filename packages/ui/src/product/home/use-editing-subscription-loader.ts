@@ -48,6 +48,7 @@ function readDeletedNodes(value: unknown): ConfigState["deletedNodes"] {
     const entry: ConfigState["deletedNodes"][number] = { originName, name };
     if (snapshot) {
       entry.node = snapshot;
+      if (Array.isArray(record.groupMemberships)) entry.groupMemberships = record.groupMemberships;
       const port = record.listenerPort;
       if (typeof port === "number" && Number.isInteger(port) && port > 0 && port <= 65535) entry.listenerPort = port;
       for (const key of ["dialerRelayGroupIds", "dialerTargetGroupIds"] as const) {
