@@ -1,6 +1,8 @@
 import { isIP } from "node:net";
 import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
+import { Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
 export class ResponseTooLargeError extends Error {
@@ -26,30 +28,28 @@ function normalizeHeaders(headers: IncomingHttpHeaders): Record<string, string> 
   return out;
 }
 
-async function readLimitedBodyBytes(response: IncomingMessage, maxBytes: number): Promise<Buffer> {
+function responseDecoder(response: IncomingMessage) {
   const encoding = String(response.headers["content-encoding"] || "").trim().toLowerCase();
-  const decoded = encoding === "gzip" || encoding === "x-gzip"
-    ? response.pipe(createGunzip())
-    : encoding === "deflate"
-      ? response.pipe(createInflate())
-      : encoding === "br"
-        ? response.pipe(createBrotliDecompress())
-        : response;
+  if (encoding === "gzip" || encoding === "x-gzip") return createGunzip();
+  if (encoding === "deflate") return createInflate();
+  if (encoding === "br") return createBrotliDecompress();
+  return null;
+}
 
+async function readLimitedBodyBytes(response: IncomingMessage, maxBytes: number, signal: AbortSignal): Promise<Buffer> {
+  const decoder = responseDecoder(response);
   const chunks: Buffer[] = [];
   let total = 0;
-  try {
-    for await (const raw of decoded) {
-      const chunk = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
+  const sink = new Writable({
+    write(chunk: Buffer, _encoding, done) {
       total += chunk.byteLength;
-      if (total > maxBytes) throw new ResponseTooLargeError();
+      if (total > maxBytes) return done(new ResponseTooLargeError());
       chunks.push(chunk);
-    }
-  } catch (error) {
-    response.destroy();
-    if (decoded !== response) decoded.destroy();
-    throw error;
-  }
+      done();
+    },
+  });
+  // A premature HTTP close must also stop the decoder, even after it has emitted some bytes.
+  await pipeline(decoder ? [response, decoder, sink] : [response, sink], { signal });
   return Buffer.concat(chunks, total);
 }
 
@@ -124,7 +124,7 @@ export async function requestPinnedText(params: {
     response.resume();
     return { status, headers, content: "" };
   }
-  const bytes = await readLimitedBodyBytes(response, params.maxBytes);
+  const bytes = await readLimitedBodyBytes(response, params.maxBytes, params.signal);
   return params.rawBytes
     ? { status, headers, content: "", contentBytes: bytes }
     : { status, headers, content: bytes.toString("utf8") };
