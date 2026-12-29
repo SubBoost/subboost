@@ -5,6 +5,22 @@ const ss = "{name: ss, type: ss, server: local.subboost.test, port: 443, cipher:
 const anytls = "{name: tls, type: anytls, server: local.subboost.test, port: 8443, password: pass, alpn: [h2], client-fingerprint: chrome}";
 
 describe("bounded complete snapshot import", () => {
+  it("ignores usage on HTTP success pages without usable nodes", async () => {
+    const fetchText = vi.fn()
+      .mockResolvedValueOnce({ ok: true, content: "<html>Sign in</html>", headers: { "subscription-userinfo": "total=99999" } })
+      .mockResolvedValueOnce({ ok: true, content: `proxies: [${ss}]`, headers: { "subscription-userinfo": "total=20000" } })
+      .mockResolvedValueOnce({ ok: true, content: `proxies: [${ss}, ${anytls}]`, headers: { profile: "full" } });
+    const result = await importSubscriptionFromUrl(
+      { url: "https://local.subboost.test/sub" },
+      { fetchText, userAgents: ["login", "partial", "full"] }
+    );
+    expect(result).toMatchObject({
+      ok: true, content: `proxies: [${ss}, ${anytls}]`,
+      headers: { profile: "full", "subscription-userinfo": "total=20000" },
+    });
+    expect(fetchText).toHaveBeenCalledTimes(3);
+  });
+
   it.each([
     [undefined, undefined, "upload=2000; total=8000"],
     ["invalid", "total=oops", "upload=2000; total=8000"],

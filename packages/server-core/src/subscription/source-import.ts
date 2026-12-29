@@ -339,7 +339,7 @@ export async function importSubscriptionFromUrl(
       fetchText: options.fetchText,
     });
     best = pickBetterAttempt(best, attempt, diagnostics);
-    if (attempt.ok) {
+    if (isUsableParsedAttempt(attempt)) {
       fallbackUserInfo = selectSubscriptionUserInfoHeader(fallbackUserInfo, attempt.headers["subscription-userinfo"]);
     }
   }

@@ -208,13 +208,6 @@ export async function refreshNodeSnapshot(
 
     if (source.type === "url") {
       const fetched = await options.fetchUrlNodes(source);
-      if (fetched.ok) {
-        mergeResponseMetadata(fetched.headers);
-        const header = fetched.headers?.["subscription-userinfo"];
-        const usage = resolveSubscriptionUserInfo(header ? parseSubscriptionUserInfo(header) : undefined, fetched.nodes);
-        if (hasSubscriptionUserInfo(usage)) currentUsage.set(source.id, usage);
-      }
-
       if (!fetched.ok || fetched.nodes.length === 0) {
         const errorInfo = fetched.errorInfo ?? null;
         const firstParseError =
@@ -235,6 +228,10 @@ export async function refreshNodeSnapshot(
         continue;
       }
       refreshedIds.add(source.id);
+      mergeResponseMetadata(fetched.headers);
+      const header = fetched.headers?.["subscription-userinfo"];
+      const usage = resolveSubscriptionUserInfo(header ? parseSubscriptionUserInfo(header) : undefined, fetched.nodes);
+      if (hasSubscriptionUserInfo(usage)) currentUsage.set(source.id, usage);
 
       const parsedNodes = prepareSourceParsedNodes(fetched.nodes, {
         currentTag: source.tag,
@@ -301,8 +298,8 @@ export async function refreshNodeSnapshot(
 
   if (options.fetchUrlUserInfo && usedUrlFetch) {
     for (const source of savedSources) {
-      if (source.type !== "url" || source.useProxyProviders) continue;
-      if (!shouldFetchSupplementalUserInfoForSource(source) && currentUsage.size > 0) continue;
+      if (source.type !== "url" || !refreshedIds.has(source.id)) continue;
+      if (!shouldFetchSupplementalUserInfoForSource(source) && currentUsage.has(source.id)) continue;
       await collectSupplementalInfo(source);
     }
   }

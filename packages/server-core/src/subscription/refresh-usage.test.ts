@@ -8,6 +8,38 @@ const main = { "subscription-userinfo": "upload=2000; download=3000; total=9000;
 const source = { id: "one", type: "url", content, userinfoUrl: content };
 
 describe("traffic by source", () => {
+  it("probes only successfully refreshed URLs missing their own usage", async () => {
+    const fetchUrlUserInfo = vi.fn(async ({ id }) => id === "second" ? { "subscription-userinfo": "total=30000" } : undefined);
+    const result = await refreshNodeSnapshot({
+      config: { sources: [
+        { id: "first", type: "url", content },
+        { id: "second", type: "url", content: content + "2" },
+        { ...source, id: "failed", content: content + "3" },
+        { id: "empty", type: "url", content: content + "4" },
+      ] },
+      urls: [], storedNodes: [],
+      fetchUrlNodes: vi.fn()
+        .mockResolvedValueOnce({ ok: true, nodes: [node], headers: { "subscription-userinfo": "total=20000" } })
+        .mockResolvedValueOnce({ ok: true, nodes: [{ ...node, name: "B" }] })
+        .mockResolvedValueOnce({ ok: false, nodes: [] })
+        .mockResolvedValueOnce({ ok: true, nodes: [] }),
+      fetchUrlUserInfo,
+    });
+    expect(result.subscriptionInfo).toEqual({ total: 50000 });
+    expect(result.savedSources.map((item) => item.subscriptionUserInfo?.total)).toEqual([20000, 30000, undefined, undefined]);
+    expect(fetchUrlUserInfo).toHaveBeenCalledTimes(1);
+    expect(fetchUrlUserInfo).toHaveBeenCalledWith(expect.objectContaining({ id: "second" }));
+  });
+
+  it("ignores usage on an empty node response", async () => {
+    const result = await refreshNodeSnapshot({
+      config: { sources: [source] }, urls: [], storedNodes: [],
+      fetchUrlNodes: async () => ({ ok: true, nodes: [], headers: { "subscription-userinfo": "total=99999" } }),
+    });
+    expect(result.subscriptionInfo).toEqual({});
+    expect(result.failedSourceCount).toBe(1);
+  });
+
   it("does not count a cached provider reading without a metadata transport", async () => {
     const result = await refreshNodeSnapshot({
       config: { sources: [{ ...source, useProxyProviders: true, subscriptionUserInfo: usage }] },
