@@ -5,7 +5,7 @@ import { normalizePersistedRuleOrder } from "@subboost/core/generator/rules";
 import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-groups";
 import { normalizeRuleModelFromConfig } from "@subboost/core/rules/rule-model";
 import { resolveProxyGroupAdvancedModeEnabled } from "@subboost/core/proxy-group-advanced-mode";
-import type { ConfigActions, SubBoostTemplateConfig } from "../definitions";
+import type { ConfigActions, ConfigState, SubBoostTemplateConfig } from "../definitions";
 import type { GetState, SetAndGenerateConfig, SetState } from "../store-types";
 
 type TemplateActions = Pick<
@@ -16,6 +16,29 @@ type TemplateActions = Pick<
   | "toggleProxyGroup"
   | "applyTemplateConfig"
 >;
+
+export function selectedBuiltinTemplate(state: ConfigState) {
+  return state.appliedTemplateId === getBuiltinTemplateId(state.template) ? state.template : null;
+}
+
+function replacedRuleFields(config: SubBoostTemplateConfig) {
+  const rules = Array.isArray(config.customRules);
+  const sets = Array.isArray(config.customRuleSets);
+  const edits = Boolean(config.builtinRuleEdits && typeof config.builtinRuleEdits === "object");
+  const groups = Array.isArray(config.customProxyGroups);
+  return { rules, sets, edits, groups, order: Array.isArray(config.ruleOrder) || rules || sets || edits || groups };
+}
+
+export function wouldReplaceRuleEdits(state: ConfigState, config?: SubBoostTemplateConfig) {
+  // Builtins reset all four fields. Older config templates can omit individual fields.
+  const fields = config && replacedRuleFields(config);
+  return (
+    ((!fields || fields.rules) && state.customRules.length > 0) ||
+    ((!fields || fields.sets) && state.customRuleSets.length > 0) ||
+    ((!fields || fields.edits) && Object.keys(state.builtinRuleEdits).length > 0) ||
+    ((!fields || fields.order) && state.ruleOrder.length > 0)
+  );
+}
 
 function normalizeHiddenProxyGroups(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -34,11 +57,12 @@ function normalizeHiddenProxyGroups(value: unknown): string[] {
 
 export function createTemplateActions(
   set: SetState,
-  _get: GetState,
+  get: GetState,
   setAndGenerateConfig: SetAndGenerateConfig
 ): TemplateActions {
   return {
     setTemplate: (template) => {
+      if (selectedBuiltinTemplate(get()) === template) return;
       const templateConfig = TEMPLATES[template];
       setAndGenerateConfig(() => ({
         template,
@@ -77,24 +101,22 @@ export function createTemplateActions(
     },
 
     // 应用模板配置（从模板库应用）
-    applyTemplateConfig: (config: SubBoostTemplateConfig) => {
+    applyTemplateConfig: (config, templateId) => {
       if (!config || typeof config !== "object") return;
       setAndGenerateConfig((state) => {
         const ruleModel = normalizeRuleModelFromConfig(config);
-        const hasCustomProxyGroups = Array.isArray(config.customProxyGroups);
-        const hasCustomRuleSets = Array.isArray(config.customRuleSets);
-        const hasBuiltinRuleEdits = Boolean(config.builtinRuleEdits && typeof config.builtinRuleEdits === "object");
+        const fields = replacedRuleFields(config);
         const nextCustomProxyGroups =
-          hasCustomProxyGroups || ruleModel.customProxyGroups.length > 0
+          fields.groups || ruleModel.customProxyGroups.length > 0
             ? ruleModel.customProxyGroups
             : state.customProxyGroups;
         const nextCustomRuleSets =
-          hasCustomRuleSets
+          fields.sets
             ? ruleModel.customRuleSets
             : state.customRuleSets;
         const nextBuiltinRuleEdits =
-          hasBuiltinRuleEdits ? ruleModel.builtinRuleEdits : state.builtinRuleEdits;
-        const nextCustomRules = Array.isArray(config.customRules)
+          fields.edits ? ruleModel.builtinRuleEdits : state.builtinRuleEdits;
+        const nextCustomRules = fields.rules
           ? ensureCustomRulesHaveIds(config.customRules)
           : state.customRules;
         const nextProxyGroupAdvanced =
@@ -103,19 +125,13 @@ export function createTemplateActions(
             : state.proxyGroupAdvanced;
         const nextHiddenProxyGroups = normalizeHiddenProxyGroups(config.hiddenProxyGroups);
         const nextHiddenProxyGroupSet = new Set(nextHiddenProxyGroups);
-        const shouldRefreshRuleOrder =
-          Array.isArray(config.ruleOrder) ||
-          Array.isArray(config.customRules) ||
-          hasCustomProxyGroups ||
-          hasCustomRuleSets ||
-          hasBuiltinRuleEdits;
         const nextEnabledModulesRaw = Array.isArray(config.enabledProxyGroups)
           ? config.enabledProxyGroups
           : state.enabledProxyGroups;
         const nextEnabledModules = nextEnabledModulesRaw.filter(
           (moduleId) => !nextHiddenProxyGroupSet.has(moduleId)
         );
-        const nextRuleOrder = shouldRefreshRuleOrder
+        const nextRuleOrder = fields.order
           ? normalizePersistedRuleOrder({
               enabledModules: nextEnabledModules,
               customRules: nextCustomRules,
@@ -138,6 +154,7 @@ export function createTemplateActions(
         return {
           // 不触碰 nodes/sources：模板只描述“生成策略”，节点仍由用户导入
           template: config.template ?? state.template,
+          appliedTemplateId: templateId ?? state.appliedTemplateId,
           enabledProxyGroups: nextEnabledModules,
           hiddenProxyGroups: nextHiddenProxyGroups,
           customProxyGroups: nextCustomProxyGroups,

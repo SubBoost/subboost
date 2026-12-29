@@ -342,7 +342,7 @@ export interface ConfigActions {
   pushHistory: () => void;
 
   // 应用模板配置
-  applyTemplateConfig: (config: SubBoostTemplateConfig) => void;
+  applyTemplateConfig: (config: SubBoostTemplateConfig, templateId?: string) => void;
 
   // 分流代理组名称覆盖
   setProxyGroupNameOverride: (moduleId: string, displayName: string) => void;

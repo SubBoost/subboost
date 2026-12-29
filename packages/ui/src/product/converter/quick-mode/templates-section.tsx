@@ -1,3 +1,5 @@
+"use client";
+
 import * as React from "react";
 import Link from "next/link";
 import { FileCode, Globe, Heart, Loader2, Upload } from "lucide-react";
@@ -6,7 +8,9 @@ import { Input } from "@subboost/ui/components/ui/input";
 import { Card } from "@subboost/ui/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@subboost/ui/components/ui/dialog";
 import { cn } from "@subboost/ui/lib/utils";
-import { useConfigStore, type SubBoostTemplateConfig } from "@subboost/ui/store/config-store";
+import { useConfigStore } from "@subboost/ui/store/config-store";
+import { selectedBuiltinTemplate } from "@subboost/ui/store/config-store/actions/template-actions";
+import { useTemplateApplication } from "@subboost/ui/templates/use-template-application";
 import type { TemplateType } from "@subboost/core/types/config";
 import { useUserStore } from "@subboost/ui/store/user-store";
 import { BUILTIN_TEMPLATE_IDS } from "@subboost/core/templates/builtin";
@@ -72,12 +76,21 @@ export function TemplatesSection({ templateUpload }: Props) {
   const [pickerTemplates, setPickerTemplates] = React.useState<QuickTemplateSummary[]>([]);
   const [pickerLoadFailed, setPickerLoadFailed] = React.useState(false);
   const [pickerSearch, setPickerSearch] = React.useState("");
-  const [pickerApplyingId, setPickerApplyingId] = React.useState<string | null>(null);
-
-  const { template: selectedTemplate, setTemplate, applyTemplateConfig, setAppliedTemplateId } = useConfigStore();
+  const selectedTemplate = selectedBuiltinTemplate(useConfigStore());
   const { user } = useUserStore();
   const templateApi = useProductApiAdapter().templates;
   const interactions = useProductInteractionAdapter();
+  const { applyingId: pickerApplyingId, apply } = useTemplateApplication({
+    source: pickerSource,
+    interactions,
+    loadTemplateDetail: templateApi?.loadTemplateDetail,
+    onApplied: (detail) => {
+      if (!pickerSource) return;
+      setPickerSource(null);
+      setPickerSearch("");
+      if (detail) toast({ title: `已应用模板：${detail.name || "未命名模板"}`, variant: "success" });
+    },
+  });
   const templateLabels = templateApi?.labels;
   const catalogName = templateLabels?.catalogName ?? "模板目录";
   const catalogDescription = templateLabels?.catalogDescription ?? "选择并应用目录中的配置模板";
@@ -209,58 +222,6 @@ export function TemplatesSection({ templateUpload }: Props) {
     return () => window.clearTimeout(timer);
   }, [filteredPickerTemplates.length, pickerSource, pickerSearch, interactions]);
 
-  const handleApplyPickerTemplate = async (id: string) => {
-    const source = pickerSource;
-    if (!source || !templateApi?.loadTemplateDetail) return;
-    setPickerApplyingId(id);
-    try {
-      const tpl = await templateApi.loadTemplateDetail(id);
-      if (!tpl) {
-        interactions.templateApplied?.({
-          source,
-          kind: "unknown",
-          result: "runtimeError",
-        });
-        toast({ title: "获取模板失败", variant: "destructive" });
-        return;
-      }
-
-      if (tpl.kind === "config" && tpl.config && typeof tpl.config === "object") {
-        setAppliedTemplateId(id);
-        applyTemplateConfig(tpl.config as SubBoostTemplateConfig);
-        setPickerSource(null);
-        setPickerSearch("");
-        interactions.templateApplied?.({
-          source,
-          kind: "config",
-          result: "success",
-        });
-        toast({ title: `已应用模板：${tpl.name || "未命名模板"}`, variant: "success" });
-        return;
-      }
-
-      interactions.templateApplied?.({
-        source,
-        kind: tpl.kind === "yaml" ? "yaml" : "unknown",
-        result: "validationError",
-      });
-      toast({
-        title: "YAML 模板无法一键应用到配置器。请使用“配置模板”重新发布。",
-        variant: "warning",
-      });
-    } catch (e) {
-      console.error(e);
-      interactions.templateApplied?.({
-        source,
-        kind: "unknown",
-        result: "runtimeError",
-      });
-      toast({ title: "应用模板失败，请稍后重试", variant: "destructive" });
-    } finally {
-      setPickerApplyingId(null);
-    }
-  };
-
   const renderPickerBody = () => {
     if (pickerLoading) {
       return (
@@ -307,7 +268,7 @@ export function TemplatesSection({ templateUpload }: Props) {
             </div>
             <Button
               size="sm"
-              onClick={() => void handleApplyPickerTemplate(t.id)}
+              onClick={() => void apply(t.id)}
               disabled={pickerApplyingId === t.id}
               className="flex-shrink-0"
             >
@@ -339,13 +300,7 @@ export function TemplatesSection({ templateUpload }: Props) {
                   aria-pressed={selectedTemplate === template.id}
                   aria-label={`选择 ${template.name} 模板`}
                   className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
-                  onClick={() => {
-                    setTemplate(template.id);
-                    interactions.templateSelected?.({
-                      source: "builtin",
-                      templateType: template.id,
-                    });
-                  }}
+                  onClick={() => void apply(BUILTIN_TEMPLATE_IDS[template.id])}
                 >
                   <div className="flex min-w-0 items-center gap-3">
                   <div
