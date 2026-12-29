@@ -137,6 +137,28 @@ afterEach(() => {
 });
 
 describe("ProxyGroupsPreview", () => {
+  it.each([
+    ["Hong Kong Relay", "Hong Kong Relay"],
+    ["美国 西部", "美国 西部"],
+    ["HK 01", "HK 01"],
+    ["日本語 東京", "日本語 東京"],
+    ["東京へ 中継", "東京へ 中継"],
+    ["서울 서버", "서울 서버"],
+    ["01 Premium", "01 Premium"],
+    ["🇭🇰 Hong Kong Relay", "Hong Kong Relay"],
+    ["🛡️ Safe Route", "Safe Route"],
+    ["1️⃣ First Route", "First Route"],
+    ["🚀Fast Route", "🚀Fast Route"],
+  ])("only omits a separate icon from %s", (name, label) => {
+    const html = renderPreview({
+      displayGroups: [{ ...groups[0], name }],
+      defaultProxyByGroupName: new Map([[name, name]]),
+    });
+    expect(html).toContain('aria-label="' + label + ' 代理组"');
+    expect(html).toContain(">" + label + "</span>");
+    expect(html).toContain("默认：" + label);
+  });
+
   it("renders group labels, defaults, rules, drag markers, and horizontal dialer layout", () => {
     const html = renderPreview();
 

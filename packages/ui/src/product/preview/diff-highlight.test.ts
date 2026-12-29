@@ -1,5 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "@subboost/ui/components/ui/toaster";
 import { YamlHighlight } from "./diff-highlight";
+
+vi.mock("@subboost/ui/components/ui/toaster", () => ({ toast: vi.fn() }));
 
 const reactMocks = vi.hoisted(() => ({
   useMemo: vi.fn((factory: () => unknown) => factory()),
@@ -22,7 +26,6 @@ function visit(value: unknown, visitor: (value: unknown) => void) {
   const record = value as Record<string, unknown>;
   const props = record.props as Record<string, unknown> | undefined;
   if (props) {
-    if (props.dangerouslySetInnerHTML) visitor(props.dangerouslySetInnerHTML);
     visit(props.children, visitor);
     return;
   }
@@ -42,17 +45,38 @@ function collectText(value: unknown): string {
   return parts.join("");
 }
 
-function collectHtml(value: unknown): string[] {
-  const html: string[] = [];
+function findElement(value: unknown, match: (props: Record<string, unknown>, type: unknown) => boolean) {
+  let found: Record<string, unknown> | undefined;
   visit(value, (item) => {
     if (!item || typeof item !== "object") return;
-    const raw = (item as { __html?: unknown }).__html;
-    if (typeof raw === "string") html.push(raw);
+    const { props, type } = item as { props?: Record<string, unknown>; type?: unknown };
+    if (props && match(props, type)) found = props;
   });
-  return html;
+  if (!found) throw new Error("Missing preview element");
+  return found;
 }
 
+function getButton(value: unknown, label: string) {
+  return findElement(value, (props) => typeof props.onClick === "function" && collectText(props.children) === label);
+}
+
+const yaml = [
+  "  # <script>&</script>  ",
+  "dns:",
+  "  nameserver-policy:",
+  "    'geosite:cn' :   [ 'a, b', \"x:y\",  ]  # keep  ",
+  "  \"key: value\":\t'it''s : valid'",
+  "  -  { name :\"a, b\",type: ss, nested: [true,{path: \"a\\\"b\"}],  } ",
+  "  - {\"a: b\": \"<img src=x>\", 'x:y': [ false,~ ]}",
+  "  -  ",
+  "\t  ",
+  "",
+  "trailing:   value  \n\n",
+].join("\r\n");
+
 describe("YamlHighlight", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   beforeEach(() => {
     vi.clearAllMocks();
     reactMocks.useState.mockImplementation((initial: unknown) => [initial, vi.fn()]);
@@ -69,12 +93,12 @@ describe("YamlHighlight", () => {
         "type: ss",
         "browser: chrome",
         "escaped: <tag>&\"'",
-        "- {name: node, type: vmess, tls: true, dialer-proxy: relay}",
+        "- {name: node, type: vmess, cipher: auto, tls: true, dialer-proxy: relay}",
         "list: [DIRECT, REJECT, {name: nested, port: 443}]",
       ].join("\n"),
     });
 
-    const html = collectHtml(rendered).join("\n");
+    const html = renderToStaticMarkup(rendered);
     expect(html).toContain("text-fg-50");
     expect(html).toContain("text-green-400");
     expect(html).toContain("text-orange-400");
@@ -82,7 +106,8 @@ describe("YamlHighlight", () => {
     expect(html).toContain("text-red-400");
     expect(html).toContain("text-pink-400");
     expect(html).toContain("text-sky-400");
-    expect(html).toContain("&lt;tag&gt;&amp;&quot;&#039;");
+    expect(html).toMatch(/&lt;tag&gt;&amp;&quot;&#(?:x27|039);/);
+    expect(html).toContain("text-violet-400");
     expect(html).toContain("text-amber-400 font-medium");
     expect(html).toContain("text-rose-400 font-medium");
   });
@@ -96,17 +121,60 @@ describe("YamlHighlight", () => {
     expect(text).toContain("YAML 内容较大，已切换纯文本模式以避免卡顿");
     expect(text).toContain("强制语法高亮");
     expect(text).toContain("line-2501");
-    expect(collectHtml(rendered)).toEqual([]);
+    expect(renderToStaticMarkup(rendered)).not.toContain("data-line=");
   });
 
-  it("allows forced highlighting for large content", () => {
-    reactMocks.useState.mockImplementationOnce(() => [true, vi.fn()]);
+  it("disables copying an empty preview", () => {
+    expect(getButton(YamlHighlight({ content: "" }), "复制原文").disabled).toBe(true);
+  });
+
+  it("allows forced highlighting only for the selected content", () => {
     const content = `${"x".repeat(4001)}\nname: value`;
+    const setForcedContent = vi.fn();
+    reactMocks.useState.mockImplementationOnce(() => [null, setForcedContent]);
+    const initial = YamlHighlight({ content });
+    (getButton(initial, "强制语法高亮").onClick as () => void)();
+    expect(setForcedContent).toHaveBeenLastCalledWith(content);
 
+    reactMocks.useState.mockImplementation(() => [content, setForcedContent]);
     const rendered = YamlHighlight({ content });
+    expect(renderToStaticMarkup(rendered)).toContain("text-cyan-400");
+    expect(collectText(YamlHighlight({ content: content + "!" }))).toContain("强制语法高亮");
+    setForcedContent.mockClear();
+    (getButton(rendered, "恢复纯文本").onClick as () => void)();
+    expect(setForcedContent).toHaveBeenCalledWith(null);
+  });
 
-    const text = collectText(rendered);
-    expect(text).toContain("恢复纯文本");
-    expect(collectHtml(rendered).join("\n")).toContain("text-cyan-400");
+  it.each(["normal", "plain", "forced"])("keeps exact text and copies the source in %s mode", async (mode) => {
+    const content = mode === "normal" ? yaml : "x".repeat(4001) + "\r\n" + yaml;
+    if (mode === "forced") reactMocks.useState.mockImplementationOnce(() => [content, vi.fn()]);
+    const writeText = vi.fn();
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const rendered = YamlHighlight({ content });
+    const pre = findElement(rendered, (_, type) => type === "pre");
+    expect(collectText(pre.children)).toBe(content);
+    const html = renderToStaticMarkup(rendered);
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<img");
+    expect(html).toContain("&lt;script&gt;&amp;&lt;/script&gt;");
+    const button = getButton(rendered, "复制原文");
+    await (button.onClick as () => Promise<void>)();
+    expect(writeText).toHaveBeenCalledWith(content);
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "success" }));
+  });
+
+  it("uses the HTTP fallback and reports a failed copy", async () => {
+    const textarea = {
+      style: {}, value: "", setAttribute: vi.fn(), select: vi.fn(), setSelectionRange: vi.fn(), remove: vi.fn(),
+    };
+    const execCommand = vi.fn(() => false);
+    vi.stubGlobal("navigator", {});
+    vi.stubGlobal("document", { body: { appendChild: vi.fn() }, createElement: () => textarea, execCommand });
+    const button = getButton(YamlHighlight({ content: yaml }), "复制原文");
+    await (button.onClick as () => Promise<void>)();
+    expect(execCommand).toHaveBeenCalledWith("copy");
+    expect(textarea.value).toBe(yaml);
+    expect(textarea.remove).toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" }));
   });
 });
