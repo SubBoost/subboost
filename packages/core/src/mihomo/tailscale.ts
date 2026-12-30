@@ -4,6 +4,10 @@ import { normalizeMihomoStringScalar } from "./string-scalar";
 export const TAILSCALE_STRING_FIELDS = ["hostname", "auth-key", "control-url", "state-dir", "exit-node"] as const;
 export const TAILSCALE_BOOLEAN_FIELDS = ["ephemeral", "udp", "accept-routes", "exit-node-allow-lan-access"] as const;
 
+export function isValidTailscaleTag(tag: unknown): tag is string {
+  return typeof tag === "string" && /^tag:[a-zA-Z][a-zA-Z0-9-]*$/.test(tag);
+}
+
 export function isValidTailscaleControlUrl(value: string): boolean {
   let url: URL;
   try {
@@ -29,6 +33,10 @@ export function normalizeTailscaleNodeFields(node: Record<string, unknown>): Rec
     const value = normalizeMihomoStringScalar(out[field]);
     if (value === undefined) throw new Error(`Tailscale ${field} 必须是字符串`);
     out[field] = value;
+  }
+  const tags = out["advertise-tags"];
+  if (tags !== undefined && (!Array.isArray(tags) || !tags.every(isValidTailscaleTag))) {
+    throw new Error("Tailscale advertise-tags 需要 tag:名称 格式的标签列表");
   }
   const controlUrl = out["control-url"];
   if (typeof controlUrl === "string" && controlUrl !== "" && !isValidTailscaleControlUrl(controlUrl)) {

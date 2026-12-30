@@ -63,12 +63,12 @@ describe("form node source", () => {
       "allowed-ips": "0.0.0.0/0\n\n ::/0", udp: "false",
     }, []);
     const snell = applyFormNodeValues({ name: "", type: "snell" }, {
-      name: "Snell", server: "example.com", port: "65535", version: "6", psk: "1234",
+      name: "Snell", server: "local.subboost.test", port: "65535", version: "6", psk: "123456789012",
     }, []);
     if (!("node" in wg) || !("node" in snell)) throw new Error("Expected form nodes");
     const nodes = readFormNodes(writeFormNodes([wg.node, snell.node]));
     expect(nodes[0]).toMatchObject({ port: 51820, "allowed-ips": ["0.0.0.0/0", "::/0"], udp: false });
-    expect(nodes[1]).toMatchObject({ port: 65535, version: 6, psk: "1234" });
+    expect(nodes[1]).toMatchObject({ port: 65535, version: 6, psk: "123456789012" });
     expect(readFormNodeValues(nodes[0])).toMatchObject({ "allowed-ips": "0.0.0.0/0\n::/0", udp: "false" });
   });
 

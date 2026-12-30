@@ -39,6 +39,7 @@ const REQUIRED_STRING_FIELDS_BY_TYPE: Record<string, string[]> = {
   anytls: ["password"],
   hysteria2: ["password"],
   snell: ["psk"],
+  tsubasa: ["password"],
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -158,7 +159,9 @@ export function isMihomoSupportedProxyNode(node: unknown): boolean {
     return false;
   }
 
-  const requiredFields = REQUIRED_STRING_FIELDS_BY_TYPE[type] || [];
+  const realm = node["realm-opts"];
+  const realmMode = type === "hysteria2" && isPlainObject(realm) && realm.enable === true && normalizeString(realm["server-url"]);
+  const requiredFields = realmMode ? [] : REQUIRED_STRING_FIELDS_BY_TYPE[type] || [];
   for (const field of requiredFields) {
     if (!normalizeString(normalizeMihomoStringScalar(node[field]))) return false;
   }

@@ -19,6 +19,7 @@ import { QuickMode } from "@subboost/ui/product/converter/quick-mode";
 import { AdvancedMode } from "@subboost/ui/product/converter/advanced-mode";
 import { UnsavedPrompt } from "@subboost/ui/product/home/unsaved-prompt";
 import { VisualGraph } from "@subboost/ui/product/preview/visual-graph";
+import { getGeneratedConfigPreview } from "@subboost/ui/store/config-store/generated-policy-targets";
 import { YamlHighlight } from "@subboost/ui/product/preview/diff-highlight";
 import { SubscriptionLinkDialog } from "@subboost/ui/product/home/subscription-link-dialog";
 import { artisticTabsIconClassName, artisticTabsListClassName, artisticTabsTriggerClassName } from "@subboost/ui/components/ui/artistic-nav";
@@ -113,6 +114,11 @@ export function HomeLayout({
 }: Props) {
   const [configTab, setConfigTab] = React.useState<"quick" | "advanced">(editSubscriptionId ? "advanced" : "quick");
   const interactions = useProductInteractionAdapter();
+  const needsAlpha = React.useMemo(() => {
+    if (!generatedYaml || (!generatedYaml.includes("tsubasa") && !generatedYaml.includes("webrtc"))) return false;
+    return getGeneratedConfigPreview(generatedYaml)?.nodes.some(node =>
+      node.type === "tsubasa" || (node.type === "hysteria2" && node.obfs === "webrtc"));
+  }, [generatedYaml]);
 
   React.useEffect(() => {
     if (!editSubscriptionId) return;
@@ -272,6 +278,11 @@ export function HomeLayout({
                     </TabsTrigger>
                   </TabsList>
                 </div>
+                {needsAlpha && (
+                  <p role="status" className="mt-2 text-xs text-amber-300">
+                    此配置需要支持 Tsubasa 或 Hysteria2 WebRTC 的内核，Mihomo v1.19.36 无法加载。
+                  </p>
+                )}
               </CardHeader>
               <CardContent className={`pt-0 relative lg:flex-1 lg:overflow-hidden ${DESKTOP_PANEL_CONTENT_MIN_HEIGHT_CLASS}`}>
                 <TabsContent value="yaml" className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0">

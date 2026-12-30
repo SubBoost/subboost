@@ -5,6 +5,8 @@ import { normalizeRealityShortId } from "../../mihomo/reality";
 import { parseJsonObject } from "../json-utils";
 
 const EXTRA_FIELDS: Record<string, string> = {
+  maxReceiveBufferPerStream: "max-receive-buffer-per-stream",
+  "max-receive-buffer-per-stream": "max-receive-buffer-per-stream",
   headers: "headers", noGRPCHeader: "no-grpc-header", xPaddingBytes: "x-padding-bytes",
   xPaddingObfsMode: "x-padding-obfs-mode", xPaddingKey: "x-padding-key",
   xPaddingHeader: "x-padding-header", xPaddingPlacement: "x-padding-placement",
@@ -166,6 +168,9 @@ function mapDownload(value: unknown, main: XHttpOpts): XHttpDownloadSettings {
     "reuse-settings": (mapped["reuse-settings"] ?? {}) as XHttpDownloadSettings["reuse-settings"],
     "reality-opts": { "public-key": "" },
   };
+  if (typeof mapped["max-receive-buffer-per-stream"] === "number") {
+    result["max-receive-buffer-per-stream"] = mapped["max-receive-buffer-per-stream"];
+  }
   if (security === "reality") {
     const publicKey = normalizeMihomoRealityPublicKey(tls.password || tls.publicKey);
     if (!publicKey) throw new Error("XHTTP 下行 Reality 缺少有效 publicKey/password");

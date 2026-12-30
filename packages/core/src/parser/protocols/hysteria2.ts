@@ -8,7 +8,7 @@
 
 import type { Hysteria2Node } from "@subboost/core/types/node";
 import { normalizePortsSpec, pickStablePortFromPorts } from "../port-spec";
-import { safeDecodeFormUrlEncoded, safeDecodeURIComponent } from "./url-decode";
+import { parseUrlWithNeutralScheme, safeDecodeFormUrlEncoded, safeDecodeURIComponent } from "./url-decode";
 import { buildMihomoEchOptsFromShareValue } from "../../mihomo/ech";
 
 function parseHopIntervalParam(params: URLSearchParams, keys: string[]): number | string | undefined {
@@ -70,6 +70,23 @@ function splitAuthority(value: string): { userInfo: string; server: string; port
 }
 
 export function parseHysteria2(uri: string): Hysteria2Node {
+  if (/^(?:hy2|hysteria2)\+realm:\/\//.test(uri)) {
+    const url = parseUrlWithNeutralScheme(uri);
+    const token = safeDecodeURIComponent(url.username + (url.password ? ":" + url.password : ""));
+    const id = safeDecodeURIComponent(url.pathname.slice(1));
+    const stun = url.searchParams.getAll("stun");
+    const host = url.hostname.includes(":") ? "[" + url.hostname + "]" : url.hostname;
+    const authority = host + (url.port ? ":" + url.port : "");
+    if (!host || (url.port && !/^\d+$/.test(url.port))) throw new Error("Realm 地址无效");
+    const auth = url.searchParams.get("auth") || "";
+    const node = parseHysteria2("hy2://realm@" + authority + url.search + url.hash);
+    node.password = auth;
+    node["realm-opts"] = {
+      enable: true, "server-url": "https://" + authority,
+      ...(token && { token }), ...(id && { "realm-id": id }), ...(stun.length && { "stun-servers": stun }),
+    };
+    return node;
+  }
   if (!uri.startsWith("hysteria2://") && !uri.startsWith("hy2://")) {
     throw new Error("无效的 Hysteria2 链接");
   }
@@ -163,7 +180,7 @@ export function parseHysteria2(uri: string): Hysteria2Node {
     node["skip-cert-verify"] = true;
   }
 
-  if (obfs && !["salamander", "gecko"].includes(obfs)) {
+  if (obfs && !["salamander", "gecko", "webrtc"].includes(obfs)) {
     throw new Error(`不支持的 Hysteria2 obfs: ${obfs}`);
   }
   if (obfs && !obfsPassword) throw new Error(`Hysteria2 ${obfs} obfs 缺少 obfs-password`);

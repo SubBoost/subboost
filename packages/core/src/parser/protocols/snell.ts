@@ -51,8 +51,10 @@ export function parseSnell(uri: string): ParsedNode {
     psk,
   } as Record<string, unknown>;
 
-  const version = Number.parseInt(params.get("version") || "", 10);
-  if (Number.isInteger(version)) node.version = version;
+  const version = params.get("version")?.trim();
+  if (version) node.version = /^\d+$/.test(version) ? Number(version) : version;
+  if (params.has("mode")) node.mode = params.get("mode");
+  if (params.has("userkey")) node.userkey = params.get("userkey");
 
   const obfs = params.get("obfs")?.trim().toLowerCase();
   if (obfs === "http" || obfs === "tls") {

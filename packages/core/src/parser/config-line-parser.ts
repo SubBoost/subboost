@@ -127,6 +127,8 @@ function buildSnellNode(name: string, host: string, port: number, params: Record
     server: host,
     port,
     psk: params.psk || params.password || "",
+    ...(params.mode ? { mode: params.mode } : {}),
+    ...(params.userkey ? { userkey: params.userkey } : {}),
   } as Record<string, unknown>;
 
   const version = Number.parseInt(params.version || "", 10);

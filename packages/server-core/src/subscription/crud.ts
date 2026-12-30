@@ -5,7 +5,7 @@ import { tryNormalizeSubscriptionUrlInput } from "@subboost/core/subscription/ur
 import type { ParsedNode } from "@subboost/core/types/node";
 import { getNodeEndpointError } from "@subboost/core/node-endpoint";
 import { MIHOMO_STRING_SCALAR_FIELDS, normalizeMihomoStringScalar } from "@subboost/core/mihomo/string-scalar";
-import { normalizeTailscaleNodeFields } from "@subboost/core/mihomo/tailscale";
+import { normalizeProtocolFields } from "@subboost/core/mihomo/protocol-fields";
 import { resolveSubscriptionAutoUpdateState, type SubscriptionAutoUpdateStateFields } from "./auto-update-state";
 import { normalizeSavedSourcesForPersistence, type NormalizeSavedSourcesForPersistenceOptions } from "./saved-sources";
 import { resolveSmartNodeMatchingEnabled } from "./refresh-node-snapshot";
@@ -116,12 +116,12 @@ export function validateSubscriptionNodeList(value: unknown): ParsedNode[] {
       continue;
     }
 
-    if (type === "tailscale") {
+    if (["vless", "tailscale", "snell", "naive", "tsubasa", "sudoku", "gost-relay", "zerotier", "easytier", "rematch"].includes(type)) {
       try {
         // Store the canonical type: the endpoint exemption matches any casing, Mihomo does not.
-        item = { ...normalizeTailscaleNodeFields(item), type };
+        item = normalizeProtocolFields({ ...item, type });
       } catch (error) {
-        throw new Error(`节点 #${index + 1} 的 ${error instanceof Error ? error.message : "Tailscale 字段无效"}`);
+        throw new Error(`节点 #${index + 1} 的 ${error instanceof Error ? error.message : "节点字段无效"}`);
       }
       admitted[index] = item;
     }

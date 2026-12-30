@@ -43,7 +43,7 @@ const PROXY_FIELD_ORDER_PROTOCOL: Partial<Record<KnownNodeType, string[]>> = {
     "allowed-ips",
     "peers",
   ],
-  snell: ["psk", "version", "obfs-opts", "reuse"],
+  snell: ["psk", "version", "userkey", "obfs-opts", "reuse"],
   direct: ["udp", "ip-version", "interface-name", "routing-mark"],
   dns: ["udp"],
   reject: [],
@@ -52,6 +52,7 @@ const PROXY_FIELD_ORDER_PROTOCOL: Partial<Record<KnownNodeType, string[]>> = {
   trusttunnel: ["username", "password", "health-check", "quic", "congestion-controller", "max-connections", "min-streams", "max-streams"],
   sudoku: [
     "key",
+    "server-key", "udp-mode", "conns",
     "aead-method",
     "padding-min",
     "padding-max",
@@ -63,7 +64,10 @@ const PROXY_FIELD_ORDER_PROTOCOL: Partial<Record<KnownNodeType, string[]>> = {
     "custom-tables",
   ],
   relay: ["proxies"],
-  tailscale: ["hostname", "auth-key", "control-url", "state-dir", "ephemeral", "accept-routes", "exit-node", "exit-node-allow-lan-access"],
+  naive: ["protocol", "username", "password", "udp-over-tcp", "udp-over-tcp-version"],
+  tsubasa: ["password", "servers", "also", "look", "look-name", "hello"],
+  "gost-relay": ["username", "password", "ws", "ws-opts"],
+  tailscale: ["advertise-tags", "hostname", "auth-key", "control-url", "state-dir", "ephemeral", "accept-routes", "exit-node", "exit-node-allow-lan-access"],
 };
 const PROXY_FIELD_ORDER_TLS = ["tls", "sni", "servername", "skip-cert-verify", "ech-opts", "client-fingerprint"];
 const PROXY_FIELD_ORDER_TRANSPORT = ["network", "flow", "alpn", "udp"];
@@ -190,6 +194,7 @@ function toInlineYaml(value: unknown): string {
   if (typeof value === "string") {
     const shouldQuoteYamlString = (s: string) => {
       if (s === "") return true;
+      if (/^[+-]?(?:0[xob][a-f\d_]+|\.(?:inf|nan))$/i.test(s) || /^\d{4}-\d\d?-\d\d?$/.test(s)) return true;
       // 需要引号的情况：包含特殊字符或空格
       // 注意：在 flow style（{...} / [...]）里，`?` 等字符会触发更严格的 YAML 解析器报错（例如 PyYAML / 部分 Clash 客户端）。
       if (/[+":,\[\]{}#&*!|>'%@`?\s\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(s)) return true;

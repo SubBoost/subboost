@@ -17,10 +17,10 @@ export interface SubscriptionImportErrorInfo {
 }
 
 const CLOSED_QUOTED_AUTH_KEY =
-  /((?:^|[^A-Za-z0-9_-])["']?auth-key["']?\s*:[ \t]*)("(?:[^"\\]|\\[\s\S])*"|'(?:[^']|'')*')/gi;
+  /((?:^|[^A-Za-z0-9_-])["']?(?:auth-key|userkey|network-secret|identity-secret|obfs-password|psk|password|token)["']?\s*:[ \t]*)("(?:[^"\\]|\\[\s\S])*"|'(?:[^']|'')*')/gi;
 
 const BLOCK_AUTH_KEY_LINE =
-  /^((?:[ \t]*\d+[ \t]*\| )?([ \t]*(?:-[ \t]+)?)["']?auth-key["']?[ \t]*:[ \t]*)(.*)$/i;
+  /^((?:[ \t]*\d+[ \t]*\| )?([ \t]*(?:-[ \t]+)?)["']?(?:auth-key|userkey|network-secret|identity-secret|obfs-password|psk|password|token)["']?[ \t]*:[ \t]*)(.*)$/i;
 
 const MAPPING_KEY_LINE = /^[ \t]*(?:-[ \t]+)?["']?[A-Za-z0-9_-]+["']?[ \t]*:(?:[ \t]|$)/;
 
@@ -87,10 +87,11 @@ function redactBlockAuthKeys(text: string): string {
 const SENSITIVE_PATTERNS: Array<{ pattern: RegExp; replacement: string }> = [
   // Tailscale auth keys in YAML snippets: quoted (including multiline/escaped line breaks or truncated quotes) or plain values, then any standalone key token.
   {
-    pattern: /((?:^|[^A-Za-z0-9_-])["']?auth-key["']?\s*:[ \t]*)("(?:[^"\\]|\\[\s\S])*(?:"|$)|'(?:[^']|'')*(?:'|$)|[^\s,{}[\]]+)/gi,
+    pattern: /((?:^|[^A-Za-z0-9_-])["']?(?:auth-key|userkey|network-secret|identity-secret|obfs-password|psk|password|token)["']?\s*:[ \t]*)("(?:[^"\\]|\\[\s\S])*(?:"|$)|'(?:[^']|'')*(?:'|$)|[^\s,{}[\]]+)/gi,
     replacement: "$1***",
   },
   { pattern: /\btskey-[A-Za-z0-9_-]+/g, replacement: "tskey-***" },
+  { pattern: /psk=[^&\s]*/gi, replacement: "psk=***" },
   { pattern: /token=[^&\s]*/gi, replacement: "token=***" },
   { pattern: /key=[^&\s]*/gi, replacement: "key=***" },
   { pattern: /password=[^&\s]*/gi, replacement: "password=***" },

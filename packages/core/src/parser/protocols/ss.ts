@@ -295,7 +295,7 @@ export function parseSS(uri: string): SSNode {
   }
 
   if (queryParams) {
-    const udpOverTcp = parseBoolish(queryParams.get("uot"));
+    const udpOverTcp = parseBoolish(queryParams.get("udp-over-tcp") ?? queryParams.get("uot"));
     const tfo = parseBoolish(queryParams.get("tfo"));
     if (udpOverTcp) node["udp-over-tcp"] = true;
     if (tfo) node.tfo = true;

@@ -228,6 +228,16 @@ describe("HomeLayout", () => {
     });
   });
 
+  it("warns only for exported Alpha features, regardless of proxy names", () => {
+    const preview = (type: string) => renderToStaticMarkup(React.createElement(HomeLayout, {
+      ...baseProps, subscription: createSubscription({}),
+      generatedYaml: "proxy-groups: []\nproxies: [{name: tsubasa, type: " + type + "}]",
+    }));
+    expect(preview("tsubasa")).toContain("v1.19.36");
+    expect(preview("hysteria2, obfs: webrtc")).toContain("v1.19.36");
+    expect(preview("http")).not.toContain("v1.19.36");
+  });
+
   it("wires advanced edit actions, upload tracking, and YAML preview", () => {
     const handleGenerate = vi.fn();
     const handleDownload = vi.fn();

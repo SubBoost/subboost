@@ -48,7 +48,7 @@ function nodeFields(node: ParsedNode): NodeFields | null {
     // Endpointless: anchor on login/state identity; auth-key and routing preferences stay compared fields.
     ? stableJsonStringify({ type: runtime.type, "control-url": runtime["control-url"], hostname: runtime.hostname, "state-dir": runtime["state-dir"] })
     : stableJsonStringify({ type: runtime.type, server: runtime.server, port: runtime.port,
-    peers: Array.isArray(runtime.peers) ? runtime.peers.map((peer) => ({ server: peer.server, port: peer.port })) : runtime.peers,
+    peers: runtime.type === "wireguard" && Array.isArray(runtime.peers) ? runtime.peers.map((peer) => ({ server: peer.server, port: peer.port })) : runtime.peers,
     "port-range": runtime["port-range"] });
   return { anchor, fields };
 }

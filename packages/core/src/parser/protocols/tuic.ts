@@ -6,6 +6,7 @@
  * - tuic://token@server:port?params#name
  */
 
+import { buildMihomoEchOptsFromShareValue } from "../../mihomo/ech";
 import type { TuicNode } from "@subboost/core/types/node";
 import { parseUrlWithNeutralScheme, safeDecodeFormUrlEncoded, safeDecodeURIComponent } from "./url-decode";
 
@@ -139,6 +140,19 @@ export function parseTuic(uri: string): TuicNode {
     ...(token ? { token } : { uuid: uuid!, password: password! }),
   };
 
+  if (params.has("ech")) node["ech-opts"] = buildMihomoEchOptsFromShareValue(params.get("ech"));
+  for (const key of ["udp-over-stream", "disable-mtu-discovery"]) {
+    const value = parseOptionalBool(params, [key, key.replaceAll("-", "_")]);
+    if (value !== undefined) node[key] = value;
+  }
+  for (const key of ["udp-over-stream-version", "max-udp-relay-packet-size", "recv-window-conn", "recv-window", "cwnd", "max-datagram-frame-size"]) {
+    const raw = pickParam(params, [key, key.replaceAll("-", "_")]);
+    if (!raw) continue;
+    if (!/^\d+$/.test(raw) || Number(raw) > (key === "udp-over-stream-version" ? 2 : 2147483647)) {
+      throw new Error("TUIC " + key + " 无效");
+    }
+    node[key] = Number(raw);
+  }
   if (sni) {
     node.sni = sni;
   }

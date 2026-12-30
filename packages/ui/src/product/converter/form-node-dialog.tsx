@@ -40,10 +40,17 @@ const nodeInput = {
 };
 
 function fieldWidth(protocol: FormNodeProtocol, key: string) {
-  if (protocol === "tailscale") return "col-span-6 max-[360px]:self-end";
+  if (protocol === "tailscale") {
+    if (key === "name") return "col-span-full sm:col-span-4";
+    if (key === "hostname" || key === "auth-key") return "col-span-6 sm:col-span-4";
+    return "col-span-6 max-[360px]:self-end";
+  }
   if (key === "name") return "col-span-full sm:col-span-6";
   if (key === "server") return "col-span-8 sm:col-span-4";
   if (key === "port") return "col-span-4 sm:col-span-2";
+  if (protocol === "naive" && ["username", "password", "udp", "udp-over-tcp"].includes(key)) {
+    return "col-span-6 self-end";
+  }
   if (protocol === "wireguard") {
     if (key === "udp") return "col-span-6 self-end";
     if (key === "ip" || key === "ipv6" || key === "allowed-ips") return "col-span-6";
@@ -51,7 +58,7 @@ function fieldWidth(protocol: FormNodeProtocol, key: string) {
     if (key === "pre-shared-key") return "col-span-full sm:col-span-4";
   }
   if (protocol === "ssh" && key === "username") return "col-span-6 sm:col-span-3";
-  if (key === "psk" || key === "private-key") return "col-span-full";
+  if (key === "private-key") return "col-span-full";
   return "col-span-full sm:col-span-6";
 }
 
@@ -130,10 +137,11 @@ export function FormNodeDialog({
         </DialogHeader>
 
         {!node && (
-          <ChoiceGroup label="协议" className={cn(trackClassName, "shrink-0 grid-cols-3 sm:grid-cols-6")}>
+          <ChoiceGroup label="协议" className={cn(trackClassName, "shrink-0 grid-cols-12 sm:grid-cols-7")}>
             {protocols.map((type) => (
               <ChoiceChip key={type} label={formNodeProtocols[type].label} selected={protocol === type}
-                className={cn(segmentClassName(protocol === type), "min-h-8")}
+                className={cn(segmentClassName(protocol === type), "min-h-8 sm:col-span-1",
+                  ["tailscale", "wireguard", "ssh"].includes(type) ? "col-span-4" : "col-span-3")}
                 onClick={() => {
                   setProtocol(type);
                   setErrors({});
@@ -155,14 +163,18 @@ export function FormNodeDialog({
                   tailOption ? "max-sm:mt-1 max-sm:block max-sm:leading-tight" : "inline-block")}>{hint}</span></>
                 : label;
               const value = values[key] ?? "";
-              if (kind === "boolean" || kind === "version") {
+              if (kind === "boolean" || kind === "version" || kind === "protocol") {
+                const choices = kind === "protocol" ? [
+                  { value: "", label: "默认" }, { value: "https", label: "HTTPS" },
+                  { value: "quic", label: "QUIC" }, { value: "http", label: "HTTP" },
+                ] : kind === "boolean" ? booleanChoices : versionChoices;
                 return (
                   <div key={key} className={cn("grid gap-3", fieldClass, tailOption && "self-stretch content-between")}>
                     <p aria-hidden="true" className="text-sm font-medium leading-none text-fg-70">{fieldLabel}</p>
                     <ChoiceGroup label={name}
-                      className={cn(trackClassName, "h-10", kind === "boolean"
+                      className={cn(trackClassName, "h-10", kind === "protocol" ? "grid-cols-4" : kind === "boolean"
                         ? "grid-cols-3 gap-0" : "grid-cols-[minmax(3rem,1fr)_repeat(6,minmax(0,1fr))]")}>
-                      {(kind === "boolean" ? booleanChoices : versionChoices).map((choice) => (
+                      {choices.map((choice) => (
                         <ChoiceChip key={choice.value} label={choice.label} selected={choice.value === value}
                           className={segmentClassName(choice.value === value)} onClick={() => update(key, choice.value)} />
                       ))}

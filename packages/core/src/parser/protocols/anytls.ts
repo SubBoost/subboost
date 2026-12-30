@@ -6,6 +6,7 @@
  * - anytls://BASE64(userinfo@server:port)?params#name (base64 userinfo variant)
  */
 
+import { normalizeCertificateFingerprint } from "../../mihomo/certificate-fingerprint";
 import { decodeBase64 } from "../base64";
 import type { AnyTLSNode } from "@subboost/core/types/node";
 import { buildMihomoEchOptsFromShareValue } from "@subboost/core/mihomo/ech";
@@ -228,6 +229,11 @@ export function parseAnyTLS(uri: string): AnyTLSNode {
   if (sni) node.sni = sni;
   if (insecure) node["skip-cert-verify"] = true;
   if (fp) node["client-fingerprint"] = fp;
+  if (params.has("hpkp")) {
+    const digest = normalizeCertificateFingerprint(params.get("hpkp"));
+    if (!digest) throw new Error("AnyTLS hpkp 仅支持完整证书的 SHA256 指纹");
+    node.fingerprint = digest;
+  }
   if (alpnRaw) {
     const list = alpnRaw
       .split(",")

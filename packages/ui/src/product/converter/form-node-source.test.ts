@@ -195,7 +195,12 @@ describe("form node source", () => {
       takenNames: [], tailscaleStateDirs: [], onApply: vi.fn(), onClose: vi.fn(),
     }));
     dialog();
+    expect(dialog()).toContain("advertise-tags");
+    click("Naive");
+    expect(dialog()).toContain("udp-over-tcp");
+    click("QUIC");
     click("Snell");
+    expect(dialog()).toContain("userkey");
     expect(dialog()).toMatch(/预共享密钥 <span[^>]*>psk<\/span>/);
     click("6");
     click("SSH");

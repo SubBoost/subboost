@@ -56,8 +56,16 @@ export function loadSubscriptionYaml(content: string): unknown {
     }
     const out: Record<string, unknown> = {};
     seen.set(value, out);
+    const type = (value as Record<string, unknown>).type;
+    const protocol = typeof type === "string" ? type.trim().toLowerCase() : "";
     for (const [key, child] of Object.entries(value)) {
-      Object.defineProperty(out, key, { value: normalize(child, key), enumerable: true, writable: true, configurable: true });
+      const preserveId = child instanceof YamlInteger && (
+        (key === "network" && protocol === "zerotier") ||
+        (key === "network-name" && protocol === "easytier") ||
+        ((key === "key" || key === "server-key") && protocol === "sudoku") ||
+        (key === "realm-id" && field === "realm-opts")
+      );
+      Object.defineProperty(out, key, { value: preserveId ? integerText(child.text) : normalize(child, key), enumerable: true, writable: true, configurable: true });
     }
     return out;
   };

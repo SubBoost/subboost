@@ -244,10 +244,12 @@ export function parseNetch(uri: string): ParsedNode {
     const obfs = pickString(json.OBFS).toLowerCase();
     const host = pickString(json.Host);
     const version = pickNumber(json.SnellVersion);
+    const userkey = pickString(json.UserKey ?? json.userkey);
 
     const node: Record<string, unknown> = {
       ...common,
       type: "snell",
+      ...(userkey ? { userkey } : {}),
       psk,
       ...(version !== null && Number.isInteger(version) ? { version } : {}),
     };

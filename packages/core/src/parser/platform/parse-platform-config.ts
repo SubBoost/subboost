@@ -1,7 +1,7 @@
 import { parseConfigLine } from "../config-line-parser";
 import type { ParseResult } from "@subboost/core/types/node";
 import { parsePlatformProxyLine } from "./parse-platform-proxy-line";
-import { addSubscriptionError, checkSubscriptionInput, checkSubscriptionItems, SubscriptionParseLimitError } from "../limits";
+import { formatParseSegmentError, addSubscriptionError, checkSubscriptionInput, checkSubscriptionItems, SubscriptionParseLimitError } from "../limits";
 
 function buildParseResult(nodes: ParseResult["nodes"], errors: string[]): ParseResult {
   return {
@@ -10,11 +10,6 @@ function buildParseResult(nodes: ParseResult["nodes"], errors: string[]): ParseR
     totalParsed: nodes.length,
     totalFailed: errors.length,
   };
-}
-
-function formatParseSegmentError(segment: string, error: unknown): string {
-  const reason = error instanceof Error ? error.message.slice(0, 500) : "未知错误";
-  return `解析失败: ${segment.substring(0, 80)}... - ${reason}`;
 }
 
 function buildSectionMap(content: string): Map<string, string[]> {

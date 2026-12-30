@@ -1,12 +1,14 @@
 import { dump } from "js-yaml";
-import { loadMihomoYaml, MIHOMO_YAML_SCHEMA } from "../config/yaml-schema";
-import { tailscaleStateDirComparisonKey } from "../mihomo/tailscale";
+import { loadSubscriptionYaml } from "../parser/yaml-scalars";
+import { isValidSnellUserKey, isValidSnellV6Psk } from "../mihomo/protocol-fields";
+import { isValidTailscaleTag, tailscaleStateDirComparisonKey } from "../mihomo/tailscale";
+import { MIHOMO_YAML_SCHEMA } from "../config/yaml-schema";
 
 type Field = {
   key: string;
   label: string;
   required?: boolean;
-  kind?: "port" | "secret" | "multiline" | "boolean" | "list" | "version";
+  kind?: "port" | "secret" | "multiline" | "boolean" | "list" | "version" | "protocol";
 };
 
 const endpoint: Field[] = [
@@ -28,6 +30,7 @@ export const formNodeProtocols = {
       { key: "control-url", label: "控制服务器" },
       { key: "state-dir", label: "状态目录" },
       { key: "exit-node", label: "出口节点" },
+      { key: "advertise-tags", label: "设备标签", kind: "list" },
       { key: "accept-routes", label: "接受子网路由", kind: "boolean" },
       { key: "exit-node-allow-lan-access", label: "允许访问局域网", kind: "boolean" },
       { key: "ephemeral", label: "临时设备", kind: "boolean" },
@@ -67,8 +70,18 @@ export const formNodeProtocols = {
     fields: [
       ...endpoint,
       { key: "psk", label: "预共享密钥", kind: "secret", required: true },
+      { key: "userkey", label: "用户密钥", kind: "secret" },
       { key: "version", label: "版本", kind: "version" },
       udp,
+    ],
+  },
+  naive: {
+    label: "Naive",
+    fields: [
+      ...endpoint, username, password,
+      { key: "protocol", label: "传输协议", kind: "protocol" },
+      { key: "sni", label: "服务器名称" },
+      udp, { key: "udp-over-tcp", label: "UDP over TCP", kind: "boolean" },
     ],
   },
 } satisfies Record<string, { label: string; fields: Field[] }>;
@@ -101,7 +114,7 @@ export function formNodeFields(protocol: FormNodeProtocol, auth?: SshAuth | null
 export const EMPTY_FORM_NODE_SOURCE = "proxies: []\n";
 
 export function readFormNodes(content: string): FormNode[] {
-  return (loadMihomoYaml(content) as { proxies: FormNode[] }).proxies;
+  return (loadSubscriptionYaml(content) as { proxies: FormNode[] }).proxies;
 }
 
 export function writeFormNodes(nodes: FormNode[]): string {
@@ -130,7 +143,8 @@ export function applyFormNodeValues(
     delete next["private-key-passphrase"];
   }
   for (const { key, required, kind } of formNodeFields(node.type, sshAuth)) {
-    const value = (values[key] ?? "").trim();
+    const raw = values[key] ?? "";
+    const value = kind === "secret" && raw.trim() ? raw : raw.trim();
     if (required && !value) errors[key] = "请填写此项";
     if (kind === "port" && value && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535)) {
       errors[key] = "请输入 1–65535 之间的端口";
@@ -139,8 +153,19 @@ export function applyFormNodeValues(
     if (!value) delete next[key];
     else if (kind === "port" || kind === "version") next[key] = Number(value);
     else if (kind === "boolean") next[key] = value === "true";
-    else if (kind === "list") next[key] = value.split("\n").map((line) => line.trim()).filter(Boolean);
+    else if (kind === "list") {
+      const list = value.split(key === "advertise-tags" ? /[,，\n]/ : "\n").map(line => line.trim()).filter(Boolean);
+      if (key === "advertise-tags" && (!list.length || !list.every(isValidTailscaleTag))) errors[key] = "请用 tag:名称，多个标签用逗号分隔";
+      next[key] = list;
+    }
     else next[key] = value;
+  }
+  if (node.type === "snell" && next.version === 6 && next.psk && !isValidSnellV6Psk(String(next.psk))) {
+    errors.psk = "Snell 6 预共享密钥需要 12–255 字节";
+  }
+  if (node.type === "snell" && next.userkey) {
+    if (next.version !== 6) errors.userkey = "用户密钥仅适用于 Snell 6";
+    else if (!isValidSnellUserKey(String(next.userkey))) errors.userkey = "用户密钥不能超过 255 字节";
   }
   return Object.keys(errors).length ? { errors } : { node: next };
 }

@@ -46,8 +46,8 @@ function withNodeSourceId(node: ParsedNode, sourceId: string): ParsedNode {
   return ({ ...record, [SOURCE_IDS_KEY]: [...current, sid] } as unknown as ParsedNode);
 }
 
-function isTailscaleNode(node: ParsedNode): boolean {
-  return node.type === "tailscale";
+function requiresContentIdentity(node: ParsedNode): boolean {
+  return ["tailscale", "rematch", "easytier", "zerotier"].includes(node.type);
 }
 
 export function ensureNodesHaveValidSourceIds(
@@ -60,14 +60,14 @@ export function ensureNodesHaveValidSourceIds(
   );
   const urlSources = sources.filter((s) => s.type === "url");
 
-  const keyOf = (node: ParsedNode) => isTailscaleNode(node)
+  const keyOf = (node: ParsedNode) => requiresContentIdentity(node)
     // Endpointless: compare origin name + admitted content on both sides, never the bare type.
     ? buildScopedNodeIdentityKey(getNodeOriginName(node), stripImportedNodeControlFields(node))
     : `${getNodeOriginName(node)}-${buildNodeEndpointKey(node)}`;
   const keyToIndices = new Map<string, number[]>();
   nodes.forEach((node, idx) => {
-    // Valid ownership metadata stays authoritative for Tailscale nodes.
-    if (isTailscaleNode(node) && getNodeSourceIds(node).some((id) => validSourceIds.has(id))) return;
+    // Valid ownership metadata stays authoritative for endpointless nodes.
+    if (requiresContentIdentity(node) && getNodeSourceIds(node).some((id) => validSourceIds.has(id))) return;
     const key = keyOf(node);
     const list = keyToIndices.get(key) ?? [];
     list.push(idx);

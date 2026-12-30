@@ -40,9 +40,33 @@ export function normalizeXhttpReuse(value: unknown): Record<string, unknown> {
   return out;
 }
 
+const windowKey = "max-receive-buffer-per-stream";
+
+function normalizeWindow(options: Record<string, unknown>) {
+  const value = options[windowKey];
+  if (value === undefined) return;
+  const size = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  if (typeof size !== "number" || !Number.isInteger(size) || size < 0 || size > 2147483647) {
+    throw new Error("XHTTP max-receive-buffer-per-stream 需要 0 到 2147483647 之间的整数");
+  }
+  options[windowKey] = size;
+}
+
+export function normalizeXhttpWindows(value: unknown): unknown {
+  if (!isPlainObject(value)) return value;
+  const out = { ...value };
+  normalizeWindow(out);
+  if (isPlainObject(out["download-settings"])) {
+    const download = { ...out["download-settings"] };
+    normalizeWindow(download);
+    out["download-settings"] = download;
+  }
+  return out;
+}
+
 /** Validate canonical fields without replacing omitted Mihomo defaults. */
 export function normalizeXhttpFields(value: Record<string, unknown>): Record<string, unknown> {
-  const out = { ...value };
+  const out = normalizeXhttpWindows(value) as Record<string, unknown>;
   if (out.mode !== undefined && !["", "auto", "packet-up", "stream-up", "stream-one"].includes(String(out.mode))) {
     throw new Error("XHTTP mode 无效");
   }

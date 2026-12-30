@@ -43,6 +43,13 @@ export function checkSubscriptionItems(count: number): void {
   if (count > MAX_SUBSCRIPTION_ITEMS) throw new SubscriptionParseLimitError("节点或分段数量超过上限");
 }
 
+export function formatParseSegmentError(segment: string, error: unknown): string {
+  const reason = error instanceof Error ? error.message.slice(0, 500) : "未知错误";
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(segment);
+  const prefix = /[@?=,]/.test(segment) ? scheme?.[1] || "配置行" : segment.substring(0, 50);
+  return `解析失败: ${prefix}... - ${reason}`;
+}
+
 export function addSubscriptionError(errors: string[], error: string): void {
   if (errors.length >= MAX_SUBSCRIPTION_ERRORS) throw new SubscriptionParseLimitError("解析错误数量超过上限");
   errors.push(boundSubscriptionError(error));

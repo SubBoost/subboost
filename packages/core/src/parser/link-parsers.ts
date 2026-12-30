@@ -9,6 +9,7 @@ import { parseTuic } from "./protocols/tuic";
 import { parseVLESS } from "./protocols/vless";
 import { parseVMess } from "./protocols/vmess";
 import { parseWireGuard } from "./protocols/wireguard";
+import { parseMieruProfile, parseNaive, parseTsubasa } from "./protocols/mihomo-links";
 import { parseSnell } from "./protocols/snell";
 import { parseNetch } from "./protocols/netch";
 import type { ParsedNode } from "@subboost/core/types/node";
@@ -38,6 +39,16 @@ function isTelegramHttpProxyLink(link: string): boolean {
 }
 
 const LINK_PARSERS: LinkParserDefinition[] = [
+  { name: "naive", test: link => /^naive(?:\+https?|\+quic)?:\/\//.test(link), parse: parseNaive },
+  { name: "tsubasa", test: link => link.startsWith("tsubasa://"), parse: parseTsubasa },
+  {
+    name: "mierus", test: link => link.startsWith("mierus://"),
+    parse: link => {
+      const nodes = parseMieruProfile(link);
+      if (nodes.length !== 1) throw new Error("多端口 Mieru 请作为订阅导入");
+      return nodes[0];
+    },
+  },
   {
     name: "ss",
     test: (link) => link.startsWith("ss://"),
@@ -80,7 +91,7 @@ const LINK_PARSERS: LinkParserDefinition[] = [
   },
   {
     name: "hysteria2",
-    test: (link) => link.startsWith("hysteria2://") || link.startsWith("hy2://"),
+    test: (link) => /^(?:hy2|hysteria2)(?:\+realm)?:\/\//.test(link),
     parse: (link) => parseHysteria2(link),
   },
   {
@@ -101,6 +112,7 @@ const LINK_PARSERS: LinkParserDefinition[] = [
   {
     name: "socks",
     test: (link) =>
+      link.startsWith("socks5h://") ||
       link.startsWith("socks5://") ||
       link.startsWith("socks4://") ||
       link.startsWith("socks://") ||

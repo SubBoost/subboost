@@ -66,6 +66,7 @@ const SCHEME_MAP: Record<string, SimpleProxyType> = {
   socks: "socks5",
   socks4: "socks4",
   socks5: "socks5",
+  socks5h: "socks5",
   "socks5+tls": "socks5",
   ssh: "ssh",
 };
@@ -458,7 +459,7 @@ export function parseSocks(uri: string): SocksNode {
   const trimmed = uri.trim();
   const schemeMatch = trimmed.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//);
   const scheme = schemeMatch?.[1]?.toLowerCase() || "";
-  if (scheme !== "socks5" && scheme !== "socks4" && scheme !== "socks" && scheme !== "socks5+tls") {
+  if (scheme !== "socks5h" && scheme !== "socks5" && scheme !== "socks4" && scheme !== "socks" && scheme !== "socks5+tls") {
     throw new Error("无效的 SOCKS 链接");
   }
 

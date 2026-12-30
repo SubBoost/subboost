@@ -13,6 +13,9 @@ export type KnownNodeType =
   | "hysteria2"
   | "tuic"
   | "wireguard"
+  | "naive"
+  | "tsubasa"
+  | "gost-relay"
   | "snell"
   | "socks5"
   | "socks4"
@@ -108,6 +111,7 @@ export interface VMessNode extends BaseNode {
 }
 
 export interface XHttpDownloadSettings {
+  "max-receive-buffer-per-stream"?: number;
   server?: string;
   port?: number;
   tls?: boolean;
@@ -134,6 +138,7 @@ export interface XHttpReuseSettings {
 }
 
 export interface XHttpOpts {
+  "max-receive-buffer-per-stream"?: number;
   path?: string;
   host?: string;
   mode?: string;
@@ -333,6 +338,7 @@ export interface WireGuardNode extends EndpointOptionalNode {
 }
 
 export interface SnellNode extends BaseNode {
+  userkey?: string;
   type: "snell";
   psk: string;
   version?: number;
@@ -395,7 +401,36 @@ export interface MasqueNode extends BaseNode {
   alpn?: string[];
 }
 
+export interface NaiveNode extends BaseNode {
+  type: "naive";
+  username?: string;
+  password?: string;
+  protocol?: "http" | "https" | "quic";
+  sni?: string;
+  "udp-over-tcp"?: boolean;
+}
+
+export interface TsubasaNode extends BaseNode {
+  type: "tsubasa";
+  password: string;
+  also?: string[];
+  look?: string;
+  "look-name"?: string;
+  hello?: string;
+  obfs?: boolean;
+}
+
+export interface GostRelayNode extends BaseNode {
+  type: "gost-relay";
+  ws?: boolean;
+  "ws-opts"?: { path?: string; headers?: Record<string, string> };
+}
+
 export interface SudokuNode extends BaseNode {
+  key?: string;
+  "server-key"?: string;
+  conns?: number;
+  "udp-mode"?: "on" | "off" | "force";
   type: "sudoku";
 }
 
@@ -404,6 +439,7 @@ export interface TailscaleNode extends EndpointOptionalNode {
   type: "tailscale";
   hostname?: string;
   "auth-key"?: string;
+  "advertise-tags"?: string[];
   "control-url"?: string;
   "state-dir"?: string;
   ephemeral?: boolean;
@@ -435,6 +471,9 @@ export type ParsedNode =
   | RejectNode
   | MieruNode
   | MasqueNode
+  | NaiveNode
+  | TsubasaNode
+  | GostRelayNode
   | SudokuNode
   | TrustTunnelNode
   | SocksNode

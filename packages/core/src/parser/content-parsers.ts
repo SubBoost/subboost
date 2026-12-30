@@ -2,10 +2,11 @@ import { parseClashYaml } from "./clash-yaml";
 import { looksLikeConfigLine, parseConfigLine } from "./config-line-parser";
 import { parsePlatformConfigContent, looksLikePlatformConfigContent, isPlatformConfigSectionHeader } from "./platform/parse-platform-config";
 import { parsePlatformProxyLine } from "./platform/parse-platform-proxy-line";
+import { parseMieruProfile } from "./protocols/mihomo-links";
 import { parseNodeLink } from "./parse-node-link";
 import { loadSubscriptionYaml } from "./yaml-scalars";
 import type { ParseResult } from "@subboost/core/types/node";
-import { addSubscriptionError, checkSubscriptionInput, checkSubscriptionItems, isSubscriptionParseLimitMessage, MAX_SUBSCRIPTION_ERRORS, SubscriptionParseLimitError } from "./limits";
+import { formatParseSegmentError, addSubscriptionError, checkSubscriptionInput, checkSubscriptionItems, isSubscriptionParseLimitMessage, MAX_SUBSCRIPTION_ERRORS, SubscriptionParseLimitError } from "./limits";
 
 interface SubscriptionContentParser {
   name: string;
@@ -22,10 +23,7 @@ function buildParseResult(nodes: ParseResult["nodes"], errors: string[]): ParseR
   };
 }
 
-export function formatParseSegmentError(segment: string, error: unknown): string {
-  const reason = error instanceof Error ? error.message.slice(0, 500) : "未知错误";
-  return `解析失败: ${segment.substring(0, 50)}... - ${reason}`;
-}
+export { formatParseSegmentError } from "./limits";
 
 export function splitNodeLinkSegments(content: string): string[] {
   checkSubscriptionInput(content);
@@ -121,10 +119,17 @@ export function parseLineBasedSubscriptionContent(content: string): ParseResult 
   const nodes: ParseResult["nodes"] = [];
   const errors: string[] = [];
 
+  const budget = { expanded: 0 };
   for (const segment of splitNodeLinkSegments(content)) {
     if (!segment || segment.startsWith("#")) continue;
 
     try {
+      if (/^mierus:\/\//i.test(segment)) {
+        const profile = parseMieruProfile(segment, budget);
+        checkSubscriptionItems(nodes.length + profile.length);
+        nodes.push(...profile);
+        continue;
+      }
       const node = parseNodeLink(segment);
       if (node) { checkSubscriptionItems(nodes.length + 1); nodes.push(node); }
     } catch (error) {
