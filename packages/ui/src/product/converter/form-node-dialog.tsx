@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   applyFormNodeValues, createTailscaleStateDir, formNodeFields, formNodeProtocols,
-  hasDuplicateTailscaleStateDir, readFormNodeValues,
-  type FormNode, type FormNodeProtocol, type FormNodeValues,
+  hasDuplicateTailscaleStateDir, readFormNodeValues, sshAuthFor,
+  type FormNode, type FormNodeProtocol, type FormNodeValues, type SshAuth,
 } from "@subboost/core/subscription/form-node-source";
 import { Button } from "@subboost/ui/components/ui/button";
 import { ChoiceChip, ChoiceGroup } from "@subboost/ui/components/ui/choice-group";
@@ -26,11 +26,39 @@ const versionChoices = [
   { value: "", label: "默认" },
   ...["1", "2", "3", "4", "5", "6"].map((value) => ({ value, label: value })),
 ];
+const authChoices = [
+  { value: "password", label: "密码" },
+  { value: "private-key", label: "私钥" },
+] as const;
+const nodeInput = {
+  autoComplete: "off",
+  autoCapitalize: "none",
+  spellCheck: false,
+  "data-1p-ignore": true,
+  "data-lpignore": "true",
+  "data-bwignore": true,
+};
+
+function fieldWidth(protocol: FormNodeProtocol, key: string) {
+  if (protocol === "tailscale") return "col-span-6 max-[360px]:self-end";
+  if (key === "name") return "col-span-full sm:col-span-6";
+  if (key === "server") return "col-span-8 sm:col-span-4";
+  if (key === "port") return "col-span-4 sm:col-span-2";
+  if (protocol === "wireguard") {
+    if (key === "udp") return "col-span-6 self-end";
+    if (key === "ip" || key === "ipv6" || key === "allowed-ips") return "col-span-6";
+    if (key === "private-key" || key === "public-key") return "col-span-6 sm:col-span-4";
+    if (key === "pre-shared-key") return "col-span-full sm:col-span-4";
+  }
+  if (protocol === "ssh" && key === "username") return "col-span-6 sm:col-span-3";
+  if (key === "psk" || key === "private-key") return "col-span-full";
+  return "col-span-full sm:col-span-6";
+}
 
 // Segmented choices sit in a field-styled track so they line up with the text inputs.
 const trackClassName = "grid items-stretch gap-1 rounded-xl border border-field-border bg-field p-1";
 const segmentClassName = (selected: boolean) =>
-  cn("min-h-0 rounded-lg px-1 py-0 text-xs", !selected && "border-transparent bg-transparent shadow-none");
+  cn("min-h-0 whitespace-nowrap rounded-lg px-1 py-0 text-xs", !selected && "border-transparent bg-transparent shadow-none");
 
 export function FormNodeDialog({
   node,
@@ -49,10 +77,14 @@ export function FormNodeDialog({
   const [initial] = useState<FormNodeValues>(() => node
     ? readFormNodeValues(node)
     : { "state-dir": createTailscaleStateDir() });
-  const [values, setValues] = useState(initial);
+  const [auth, setAuth] = useState<SshAuth | null>(() => sshAuthFor(initial));
+  // Only the endpoint is shared. SSH and WireGuard both call their key "private-key".
+  const [drafts, setDrafts] = useState<Partial<Record<FormNodeProtocol, FormNodeValues>>>({});
+  const [endpoint, setEndpoint] = useState<FormNodeValues>({});
+  const values = { ...initial, ...endpoint, ...drafts[protocol] };
   const [errors, setErrors] = useState<FormNodeValues>({});
   const [confirming, setConfirming] = useState(false);
-  const fields = useRef<HTMLDivElement>(null);
+  const fields = useRef<HTMLFormElement>(null);
   const focusError = useRef(false);
 
   useEffect(() => {
@@ -63,7 +95,9 @@ export function FormNodeDialog({
     invalid?.scrollIntoView({ block: "center" });
   }, [errors]);
 
-  const dirty = Object.keys(values).some((key) => values[key] !== (initial[key] ?? ""));
+  const dirty = (node?.type === "ssh" && auth !== sshAuthFor(initial)) ||
+    [endpoint, ...Object.values(drafts)].some((draft) =>
+      Object.keys(draft).some((key) => draft[key] !== (initial[key] ?? "")));
   useUnappliedInputGuard(dirty);
   const requestClose = () => {
     if (dirty) setConfirming(true);
@@ -71,7 +105,7 @@ export function FormNodeDialog({
   };
 
   const apply = () => {
-    const result = applyFormNodeValues(node ?? { name: "", type: protocol }, values, takenNames);
+    const result = applyFormNodeValues(node ?? { name: "", type: protocol }, values, takenNames, auth);
     if ("errors" in result) {
       focusError.current = true;
       setErrors(result.errors);
@@ -79,13 +113,18 @@ export function FormNodeDialog({
   };
 
   const update = (key: string, value: string) => {
-    setValues((current) => ({ ...current, [key]: value }));
+    if (key === "name" || key === "server" || key === "port") {
+      setEndpoint((current) => ({ ...current, [key]: value }));
+    } else {
+      setDrafts((current) => ({ ...current, [protocol]: { ...current[protocol], [key]: value } }));
+    }
     setErrors((current) => ({ ...current, [key]: "" }));
   };
 
   return (
     <Dialog open onOpenChange={(open) => !open && requestClose()}>
-      <DialogContent aria-describedby={undefined} className="flex h-[min(42rem,85dvh)] flex-col overflow-hidden sm:max-w-3xl">
+      <DialogContent aria-describedby={undefined}
+        className="flex h-[min(46rem,92dvh)] max-h-[92dvh] flex-col overflow-hidden sm:h-[35rem] sm:max-w-[52rem]">
         <DialogHeader>
           <DialogTitle>{node ? `编辑节点 · ${formNodeProtocols[protocol].label}` : "添加节点"}</DialogTitle>
         </DialogHeader>
@@ -103,22 +142,27 @@ export function FormNodeDialog({
           </ChoiceGroup>
         )}
 
-        <DialogBody key={protocol}>
-          <div ref={fields} className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
-            {formNodeFields(protocol).map(({ key, label, kind, required }) => {
+        <DialogBody key={protocol} className="max-[360px]:[scrollbar-gutter:stable]">
+          <form ref={fields} autoComplete="off" onSubmit={(event) => event.preventDefault()}
+            className="grid grid-cols-12 items-start gap-3 sm:gap-4">
+            {formNodeFields(protocol, auth).map(({ key, label, kind, required }) => {
+              const width = fieldWidth(protocol, key);
+              const tailOption = protocol === "tailscale" && kind === "boolean";
               const hint = label.toLowerCase() === key ? "" : key;
               const name = hint ? `${label} ${hint}` : label;
               const fieldLabel: ReactNode = hint
-                ? <>{label} <span className="inline-block font-mono text-[11px] font-normal text-fg-45">{hint}</span></>
+                ? <>{label} <span className={cn("font-mono text-[11px] font-normal text-fg-45",
+                  tailOption ? "mt-1 block leading-tight" : "inline-block")}>{hint}</span></>
                 : label;
               const value = values[key] ?? "";
               if (kind === "boolean" || kind === "version") {
                 return (
-                  <div key={key} className="grid min-w-0 gap-3 self-end">
+                  <div key={key} className={cn("grid min-w-0 gap-3",
+                    tailOption ? "col-span-6 self-stretch content-between sm:col-span-3" : width)}>
                     <p aria-hidden="true" className="text-sm font-medium leading-none text-fg-70">{fieldLabel}</p>
                     <ChoiceGroup label={name}
                       className={cn(trackClassName, "h-10", kind === "boolean"
-                        ? "grid-cols-3" : "grid-cols-[minmax(3rem,1fr)_repeat(6,minmax(0,1fr))]")}>
+                        ? "grid-cols-3 gap-0" : "grid-cols-[minmax(3rem,1fr)_repeat(6,minmax(0,1fr))]")}>
                       {(kind === "boolean" ? booleanChoices : versionChoices).map((choice) => (
                         <ChoiceChip key={choice.value} label={choice.label} selected={choice.value === value}
                           className={segmentClassName(choice.value === value)} onClick={() => update(key, choice.value)} />
@@ -129,26 +173,43 @@ export function FormNodeDialog({
               }
               if (kind === "secret") {
                 return <PasswordField key={key} label={fieldLabel} required={required} error={errors[key]}
-                  value={value} autoComplete="off" onChange={(event) => update(key, event.target.value)} className="text-xs" />;
+                  fieldClassName={cn(width, "min-w-0")} {...nodeInput} autoComplete="new-password"
+                  value={value} onChange={(event) => update(key, event.target.value)} />;
               }
               const multiline = kind === "list" || kind === "multiline";
               const sharedStateDir = key === "state-dir" && hasDuplicateTailscaleStateDir(value, tailscaleStateDirs);
-              return (
+              const field = (
                 <FormField key={key} label={fieldLabel} required={required} error={errors[key]}
-                  className={key === "name" || multiline ? "sm:col-span-2" : undefined}
+                  className={cn(width, "min-w-0")}
                   description={sharedStateDir ? (
                     <span role="status" className="text-amber-300">另一个 Tailscale 节点使用同一状态目录，可能共享登录状态。</span>
                   ) : undefined}>
                   {multiline ? (
-                    <Textarea value={value} onChange={(event) => update(key, event.target.value)} className="min-h-24 text-xs" />
+                    <Textarea {...nodeInput} value={value} onChange={(event) => update(key, event.target.value)}
+                      className={cn("min-h-0 font-mono text-xs", kind === "list" ? "h-10 py-0.5" : "h-24 py-2 sm:h-36")} />
                   ) : (
-                    <Input value={value} onChange={(event) => update(key, event.target.value)}
-                      inputMode={kind === "port" ? "numeric" : undefined} className="text-xs" />
+                    <Input {...nodeInput} value={value} onChange={(event) => update(key, event.target.value)}
+                      inputMode={kind === "port" ? "numeric" : undefined} />
                   )}
                 </FormField>
               );
+              if (protocol !== "ssh" || key !== "username") return field;
+              return [field, (
+                <div key="auth" className="col-span-6 grid gap-3 sm:col-span-3">
+                  <p aria-hidden="true" className="text-sm font-medium leading-none text-fg-70">认证方式</p>
+                  <ChoiceGroup label="认证方式" className={cn(trackClassName, "h-10 grid-cols-2")}
+                    aria-invalid={errors.auth ? true : undefined} tabIndex={-1}>
+                    {authChoices.map(({ label, value }) => (
+                      <ChoiceChip key={value} label={label} selected={auth === value}
+                        className={segmentClassName(auth === value)}
+                        onClick={() => { setAuth(value); setErrors({}); }} />
+                    ))}
+                  </ChoiceGroup>
+                  {errors.auth && <p role="alert" className="text-xs text-red-400">{errors.auth}</p>}
+                </div>
+              )];
             })}
-          </div>
+          </form>
         </DialogBody>
 
         {confirming ? (
