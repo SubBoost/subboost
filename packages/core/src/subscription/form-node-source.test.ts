@@ -24,8 +24,27 @@ describe("form node source", () => {
         server: "请填写此项",
         port: "请输入 1–65535 之间的端口",
         username: "请填写此项",
-        password: "请填写密码或私钥",
+        password: "请填写此项",
       },
+    });
+  });
+
+  it("writes only the selected SSH credentials and keeps unrelated node fields", () => {
+    const base = { name: "SSH", type: "ssh" as const, server: "203.0.113.8", port: 22, username: "demo", udp: false };
+    const node = { ...base, password: "old", "private-key": "key", "private-key-passphrase": "phrase" };
+    const values = readFormNodeValues(node);
+    expect(applyFormNodeValues(node, { ...values, name: "Renamed" }, [])).toEqual({
+      errors: { auth: "请选择要保留的认证方式" },
+    });
+    expect(applyFormNodeValues(node, values, [], "password")).toEqual({ node: { ...base, password: "old" } });
+    expect(applyFormNodeValues(node, values, [], "private-key")).toEqual({
+      node: { ...base, "private-key": "key", "private-key-passphrase": "phrase" },
+    });
+    expect(applyFormNodeValues(node, { ...values, "private-key": " " }, [], "private-key")).toEqual({
+      errors: { "private-key": "请填写此项" },
+    });
+    expect(applyFormNodeValues(node, { ...values, password: "" }, [], "password")).toEqual({
+      errors: { password: "请填写此项" },
     });
   });
 

@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({
   cursor: 0,
   values: [] as unknown[],
   actions: new Map<string, () => void>(),
-  inputs: [] as Array<{ value: string; onChange: (event: { target: { value: string } }) => void }>,
+  inputs: [] as Array<{ value: string; autoComplete?: string; onChange: (event: { target: { value: string } }) => void }>,
   close: (_open: boolean) => {},
 }));
 
@@ -199,8 +199,88 @@ describe("form node source", () => {
     expect(dialog()).toMatch(/预共享密钥 <span[^>]*>psk<\/span>/);
     click("6");
     click("SSH");
-    expect(dialog()).toMatch(/私钥内容 <span[^>]*>private-key<\/span>/);
+    expect(dialog()).not.toContain("private-key");
+    click("私钥");
+    expect(dialog()).toMatch(/私钥 <span[^>]*>private-key<\/span>/);
     click("WireGuard");
-    expect(dialog()).toMatch(/转发网段（每行一项） <span[^>]*>allowed-ips<\/span>/);
+    expect(dialog()).toMatch(/转发网段 <span[^>]*>allowed-ips<\/span>/);
+  });
+
+  it("shares the endpoint but isolates credentials and preserves drafts across protocol switches", () => {
+    const onApply = vi.fn();
+    const dialog = () => render(createElement(FormNodeDialog, {
+      takenNames: [], tailscaleStateDirs: [], onApply, onClose: vi.fn(),
+    }));
+    dialog();
+    click("WireGuard");
+    dialog();
+    input(0, "Demo");
+    input(1, "203.0.113.2");
+    input(2, "22");
+    input(5, "wg-key");
+    click("SSH");
+    expect(dialog()).toContain('autoComplete="off"');
+    expect(state.inputs.map((item) => item.value)).toEqual(["Demo", "203.0.113.2", "22", "", ""]);
+    expect(state.inputs.map((item) => item.autoComplete)).toEqual(["off", "off", "off", "off", "new-password"]);
+    input(3, "demo");
+    input(4, "ssh-password");
+    click("私钥");
+    dialog();
+    expect(state.inputs[5].value).toBe("");
+    click("添加");
+    expect(dialog()).toContain("请填写此项");
+    expect(onApply).not.toHaveBeenCalled();
+    input(5, "ssh-key");
+    click("HTTP(S)");
+    dialog();
+    expect(state.inputs.slice(3, 5).map((item) => item.value)).toEqual(["", ""]);
+    click("WireGuard");
+    dialog();
+    expect(state.inputs[5].value).toBe("wg-key");
+    click("SSH");
+    dialog();
+    click("添加");
+    expect(onApply).toHaveBeenCalledWith({
+      type: "ssh", name: "Demo", server: "203.0.113.2", port: 22, username: "demo", "private-key": "ssh-key",
+    });
+  });
+
+  it("opens an existing key in key mode and removes the key and passphrase on password save", () => {
+    const onApply = vi.fn();
+    const dialog = () => render(createElement(FormNodeDialog, {
+      node: { name: "Demo", type: "ssh", server: "203.0.113.2", port: 22, username: "demo",
+        "private-key": "key", "private-key-passphrase": "phrase" },
+      takenNames: [], tailscaleStateDirs: [], onApply, onClose: vi.fn(),
+    }));
+    expect(dialog()).toContain("private-key-passphrase");
+    click("密码");
+    expect(dialog()).not.toContain("private-key");
+    input(4, "replacement");
+    dialog();
+    click("应用修改");
+    expect(onApply).toHaveBeenCalledWith({
+      type: "ssh", name: "Demo", server: "203.0.113.2", port: 22, username: "demo", password: "replacement",
+    });
+  });
+
+  it("requires an explicit choice before dropping either credential from a legacy SSH node", () => {
+    const onApply = vi.fn();
+    const dialog = () => render(createElement(FormNodeDialog, {
+      node: { name: "Demo", type: "ssh", server: "203.0.113.2", port: 22, username: "demo",
+        "private-key": "old-key", password: "old-password" },
+      takenNames: [], tailscaleStateDirs: [], onApply, onClose: vi.fn(),
+    }));
+    dialog();
+    input(0, "Rename");
+    dialog();
+    click("应用修改");
+    expect(onApply).not.toHaveBeenCalled();
+    expect(dialog()).toContain("请选择要保留的认证方式");
+    click("密码");
+    expect(dialog()).not.toContain("请选择要保留的认证方式");
+    click("应用修改");
+    expect(onApply).toHaveBeenCalledWith({
+      name: "Rename", type: "ssh", server: "203.0.113.2", port: 22, username: "demo", password: "old-password",
+    });
   });
 });

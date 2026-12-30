@@ -6,7 +6,6 @@ type Field = {
   key: string;
   label: string;
   required?: boolean;
-  requiredUnless?: { key: string; message: string };
   kind?: "port" | "secret" | "multiline" | "boolean" | "list" | "version";
 };
 
@@ -24,13 +23,13 @@ export const formNodeProtocols = {
   tailscale: {
     label: "Tailscale",
     fields: [
-      { key: "auth-key", label: "认证密钥", kind: "secret" },
       { key: "hostname", label: "设备名" },
+      { key: "auth-key", label: "认证密钥", kind: "secret" },
       { key: "control-url", label: "控制服务器" },
       { key: "state-dir", label: "状态目录" },
       { key: "exit-node", label: "出口节点" },
       { key: "accept-routes", label: "接受子网路由", kind: "boolean" },
-      { key: "exit-node-allow-lan-access", label: "出口节点允许访问局域网", kind: "boolean" },
+      { key: "exit-node-allow-lan-access", label: "允许访问局域网", kind: "boolean" },
       { key: "ephemeral", label: "临时设备", kind: "boolean" },
       udp,
     ],
@@ -42,9 +41,9 @@ export const formNodeProtocols = {
       { key: "ip", label: "本机 IPv4", required: true },
       { key: "ipv6", label: "本机 IPv6" },
       privateKey,
-      { key: "public-key", label: "服务端公钥", required: true },
+      { key: "public-key", label: "公钥", required: true },
       { key: "pre-shared-key", label: "预共享密钥", kind: "secret" },
-      { key: "allowed-ips", label: "转发网段（每行一项）", kind: "list" },
+      { key: "allowed-ips", label: "转发网段", kind: "list" },
       udp,
     ],
   },
@@ -53,9 +52,9 @@ export const formNodeProtocols = {
     fields: [
       ...endpoint,
       { ...username, required: true },
-      { ...password, requiredUnless: { key: "private-key", message: "请填写密码或私钥" } },
-      { key: "private-key", label: "私钥内容", kind: "multiline" },
-      { key: "private-key-passphrase", label: "私钥密码", kind: "secret" },
+      password,
+      { key: "private-key-passphrase", label: "私钥口令", kind: "secret" },
+      { key: "private-key", label: "私钥", kind: "multiline" },
     ],
   },
   socks5: { label: "SOCKS5", fields: [...endpoint, username, password, tls, udp] },
@@ -77,11 +76,26 @@ export const formNodeProtocols = {
 export type FormNodeProtocol = keyof typeof formNodeProtocols;
 export type FormNode = Record<string, unknown> & { name: string; type: FormNodeProtocol };
 export type FormNodeValues = Record<string, string>;
+export type SshAuth = "password" | "private-key";
+
+export function sshAuthFor(values: FormNodeValues): SshAuth | null {
+  if (!values["private-key"]?.trim()) return "password";
+  // Older nodes could store both credentials. Let the user choose which to keep.
+  return values.password?.trim() ? null : "private-key";
+}
 
 const nameField: Field = { key: "name", label: "节点名称", required: true };
 
-export function formNodeFields(protocol: FormNodeProtocol): Field[] {
-  return [nameField, ...formNodeProtocols[protocol].fields];
+export function formNodeFields(protocol: FormNodeProtocol, auth?: SshAuth | null): Field[] {
+  const fields = [nameField, ...formNodeProtocols[protocol].fields];
+  if (protocol !== "ssh" || auth === undefined) return fields;
+  return fields
+    .filter(({ key }) => {
+      if (key === "password") return auth === "password";
+      if (key === "private-key" || key === "private-key-passphrase") return auth === "private-key";
+      return true;
+    })
+    .map((field) => field.key === auth ? { ...field, required: true } : field);
 }
 
 export const EMPTY_FORM_NODE_SOURCE = "proxies: []\n";
@@ -105,13 +119,19 @@ export function applyFormNodeValues(
   node: FormNode,
   values: FormNodeValues,
   takenNames: readonly string[],
+  sshAuth: SshAuth | null = sshAuthFor(values),
 ): { node: FormNode } | { errors: FormNodeValues } {
   const next = { ...node };
   const errors: FormNodeValues = {};
-  for (const { key, required, requiredUnless, kind } of formNodeFields(node.type)) {
+  if (node.type === "ssh") {
+    if (!sshAuth) errors.auth = "请选择要保留的认证方式";
+    delete next.password;
+    delete next["private-key"];
+    delete next["private-key-passphrase"];
+  }
+  for (const { key, required, kind } of formNodeFields(node.type, sshAuth)) {
     const value = (values[key] ?? "").trim();
     if (required && !value) errors[key] = "请填写此项";
-    if (requiredUnless && !value && !values[requiredUnless.key]?.trim()) errors[key] = requiredUnless.message;
     if (kind === "port" && value && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535)) {
       errors[key] = "请输入 1–65535 之间的端口";
     }
