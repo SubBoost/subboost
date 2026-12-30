@@ -144,21 +144,20 @@ export function FormNodeDialog({
 
         <DialogBody key={protocol} className="max-[360px]:[scrollbar-gutter:stable]">
           <form ref={fields} autoComplete="off" onSubmit={(event) => event.preventDefault()}
-            className="grid grid-cols-12 items-start gap-3 sm:gap-4">
+            className={cn("grid grid-cols-12 items-start gap-3 sm:gap-x-4", protocol !== "tailscale" && "sm:gap-y-4")}>
             {formNodeFields(protocol, auth).map(({ key, label, kind, required }) => {
-              const width = fieldWidth(protocol, key);
+              const fieldClass = cn("min-w-0", fieldWidth(protocol, key), protocol === "tailscale" && "sm:gap-2");
               const tailOption = protocol === "tailscale" && kind === "boolean";
               const hint = label.toLowerCase() === key ? "" : key;
               const name = hint ? `${label} ${hint}` : label;
               const fieldLabel: ReactNode = hint
                 ? <>{label} <span className={cn("font-mono text-[11px] font-normal text-fg-45",
-                  tailOption ? "mt-1 block leading-tight" : "inline-block")}>{hint}</span></>
+                  tailOption ? "max-sm:mt-1 max-sm:block max-sm:leading-tight" : "inline-block")}>{hint}</span></>
                 : label;
               const value = values[key] ?? "";
               if (kind === "boolean" || kind === "version") {
                 return (
-                  <div key={key} className={cn("grid min-w-0 gap-3",
-                    tailOption ? "col-span-6 self-stretch content-between sm:col-span-3" : width)}>
+                  <div key={key} className={cn("grid gap-3", fieldClass, tailOption && "self-stretch content-between")}>
                     <p aria-hidden="true" className="text-sm font-medium leading-none text-fg-70">{fieldLabel}</p>
                     <ChoiceGroup label={name}
                       className={cn(trackClassName, "h-10", kind === "boolean"
@@ -173,14 +172,14 @@ export function FormNodeDialog({
               }
               if (kind === "secret") {
                 return <PasswordField key={key} label={fieldLabel} required={required} error={errors[key]}
-                  fieldClassName={cn(width, "min-w-0")} {...nodeInput} autoComplete="new-password"
+                  fieldClassName={fieldClass} {...nodeInput} autoComplete="new-password"
                   value={value} onChange={(event) => update(key, event.target.value)} />;
               }
               const multiline = kind === "list" || kind === "multiline";
               const sharedStateDir = key === "state-dir" && hasDuplicateTailscaleStateDir(value, tailscaleStateDirs);
               const field = (
                 <FormField key={key} label={fieldLabel} required={required} error={errors[key]}
-                  className={cn(width, "min-w-0")}
+                  className={fieldClass}
                   description={sharedStateDir ? (
                     <span role="status" className="text-amber-300">另一个 Tailscale 节点使用同一状态目录，可能共享登录状态。</span>
                   ) : undefined}>
