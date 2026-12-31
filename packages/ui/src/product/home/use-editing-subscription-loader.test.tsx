@@ -445,8 +445,8 @@ describe("editing subscription restoration", () => {
       config: {
         sources,
         deletedNodes: [{ originName: " Ghost ", name: "Ghost Display" }, { originName: "Ghost", name: "Duplicate Ghost" }],
-        moduleRuleOverrides: { empty: [{ id: "valid-empty-path", path: " " }, { id: "missing-path" }, null] },
-        moduleRuleExclusions: "bad", listenerPorts: { A: 42000, B: 42001 },
+        customRuleSets: [{ id: "empty-path", path: " " }, { id: "missing-path" }, null],
+        builtinRuleEdits: "bad", listenerPorts: { A: 42000, B: 42001 },
       },
     });
     expect(draft().sources).toMatchObject(sources.map((row, index) => ({
