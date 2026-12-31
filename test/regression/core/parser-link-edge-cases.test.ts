@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { parseClashYaml } from "../../../packages/core/src/parser/clash-yaml";
-import { canonicalizeParsedNode, pickAliasValue } from "../../../packages/core/src/parser/canonical-fields";
-import { parseConfigLine } from "../../../packages/core/src/parser/config-line-parser";
+import { parseClashYaml } from "@subboost/core/parser/clash-yaml";
+import { canonicalizeParsedNode, pickAliasValue } from "@subboost/core/parser/canonical-fields";
+import { parseConfigLine } from "@subboost/core/parser/config-line-parser";
 import {
   applyCommonNodeParams,
   applyTransport,
@@ -9,27 +9,27 @@ import {
   isUuidLike,
   parseWsHeaders,
   tokenizeConfigLine,
-} from "../../../packages/core/src/parser/config-line-tokenizer";
-import { parsePlatformProxyLine } from "../../../packages/core/src/parser/platform/parse-platform-proxy-line";
+} from "@subboost/core/parser/config-line-tokenizer";
+import { parsePlatformProxyLine } from "@subboost/core/parser/platform/parse-platform-proxy-line";
 import {
   parseLineBasedSubscriptionContent,
   parseSubscriptionContentByRegistry,
   splitNodeLinkSegments,
-} from "../../../packages/core/src/parser/content-parsers";
-import { preprocessSubscriptionContent } from "../../../packages/core/src/parser/preprocess";
-import { parseHysteria2 } from "../../../packages/core/src/parser/protocols/hysteria2";
-import { parseNetch } from "../../../packages/core/src/parser/protocols/netch";
-import { normalizeSsPlugin, parseSS } from "../../../packages/core/src/parser/protocols/ss";
-import { parseSSR } from "../../../packages/core/src/parser/protocols/ssr";
+} from "@subboost/core/parser/content-parsers";
+import { preprocessSubscriptionContent } from "@subboost/core/parser/preprocess";
+import { parseHysteria2 } from "@subboost/core/parser/protocols/hysteria2";
+import { parseNetch } from "@subboost/core/parser/protocols/netch";
+import { normalizeSsPlugin, parseSS } from "@subboost/core/parser/protocols/ss";
+import { parseSSR } from "@subboost/core/parser/protocols/ssr";
 import {
   parseHttp,
   parseSimpleProxy,
   parseSocks,
   parseSsh,
   parseTelegramProxyLink,
-} from "../../../packages/core/src/parser/protocols/simple-proxy";
-import { parseVMess } from "../../../packages/core/src/parser/protocols/vmess";
-import { parseVLESS } from "../../../packages/core/src/parser/protocols/vless";
+} from "@subboost/core/parser/protocols/simple-proxy";
+import { parseVMess } from "@subboost/core/parser/protocols/vmess";
+import { parseVLESS } from "@subboost/core/parser/protocols/vless";
 
 const UUID = "11111111-1111-4111-8111-111111111111";
 

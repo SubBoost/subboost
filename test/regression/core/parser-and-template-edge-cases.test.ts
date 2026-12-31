@@ -38,7 +38,7 @@ function validTemplateConfig(): Record<string, unknown> {
   };
 }
 
-describe("public core extra branch coverage", () => {
+describe("public core extra", () => {
   it("parses additional simple proxy naked, Telegram, and auth branches", () => {
     expect(parseSimpleProxy("naked.example.com:8080:user:p:a:ss", "http")).toMatchObject({
       name: "HTTP-naked.example.com:8080",

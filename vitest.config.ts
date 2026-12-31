@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { publicTests } from "./test/suites";
 import path from "node:path";
 import { transformWithOxc } from "vite";
 
@@ -26,16 +27,11 @@ export default defineConfig({
   test: {
     environment: "node",
     setupFiles: ["./test/setup-runtime.ts"],
-    include: [
-      "packages/core/src/**/*.test.ts",
-      "packages/server-core/src/**/*.test.ts",
-      "packages/ui/src/**/*.test.ts",
-      "local/**/*.test.ts",
-      "test/regression/tooling/**/*.test.ts",
-    ],
+    include: publicTests,
     restoreMocks: true,
   },
   resolve: {
+    dedupe: ["react", "react-dom"],
     alias: {
       "@": path.resolve(__dirname, "local/src"),
       "@local": path.resolve(__dirname, "local/src"),

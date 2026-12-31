@@ -4,12 +4,12 @@ import {
   findGroupListenerBinding,
   resolveEffectiveMixedPort,
   validateGroupListenerPort,
-} from "../../../packages/ui/src/product/converter/advanced-mode/sections/group-listener-settings";
+} from "@subboost/ui/product/converter/advanced-mode/sections/group-listener-settings";
 import {
   findCycleCreatingProxyGroupKeys,
   mergeVisibleMemberOrder,
   type ResolvedMember,
-} from "../../../packages/ui/src/product/converter/advanced-mode/sections/proxy-group-member-bulk";
+} from "@subboost/ui/product/converter/advanced-mode/sections/proxy-group-member-bulk";
 
 const target = { kind: "custom" as const, id: "target" };
 

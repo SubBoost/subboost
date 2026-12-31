@@ -16,6 +16,7 @@
     "lint": "eslint app src --max-warnings=0",
     "pretypecheck": "node scripts/ensure-root-node-modules.cjs && npm run clean",
     "typecheck": "npm run db:generate && next typegen && tsc --noEmit -p tsconfig.json",
+    "posttypecheck": "npm --prefix .. run typecheck:tests",
     "prebuild": "node scripts/ensure-root-node-modules.cjs && npm run clean",
     "build": "npm run db:generate && next build --webpack",
     "start": "node scripts/start-standalone.cjs",

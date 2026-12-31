@@ -10,7 +10,7 @@ import {
   parseResult,
   resetSourceActionMocks,
   source,
-} from "./source-actions.test-utils";
+} from "./source-actions.test-helpers";
 
 const mocks = getSourceActionMocks();
 

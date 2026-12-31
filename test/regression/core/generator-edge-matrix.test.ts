@@ -1,44 +1,44 @@
 import { describe, expect, it } from "vitest";
-import { generateClashConfig } from "../../../packages/core/src/generator";
+import { generateClashConfig } from "@subboost/core/generator";
 import {
   GroupListenerError,
   resolveGroupListenerEntries,
-} from "../../../packages/core/src/generator/group-listeners";
+} from "@subboost/core/generator/group-listeners";
 import {
   getEffectiveModuleRuleItems,
   getEffectiveModuleRules,
   isModuleRuleMovedFrom,
   normalizeHiddenPresetRuleIds,
-} from "../../../packages/core/src/generator/module-rules";
-import { PROXY_GROUP_MODULES } from "../../../packages/core/src/generator/proxy-group-modules";
+} from "@subboost/core/generator/module-rules";
+import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-group-modules";
 import {
   chooseFallbackPolicyTarget,
   createPolicyTargetResolver,
   uniquePolicyTargets,
-} from "../../../packages/core/src/generator/policy-targets";
-import { generateProxyGroups } from "../../../packages/core/src/generator/proxy-groups";
-import { buildTypedProxyGroup } from "../../../packages/core/src/generator/proxy-group-type";
+} from "@subboost/core/generator/policy-targets";
+import { generateProxyGroups } from "@subboost/core/generator/proxy-groups";
+import { buildTypedProxyGroup } from "@subboost/core/generator/proxy-group-type";
 import {
   hasFullRuleOrderKeys,
   normalizePersistedRuleOrder,
   resolveAppliedRuleOrder,
-} from "../../../packages/core/src/generator/rules";
-import { collectDnsPolicyEntries, configToYaml } from "../../../packages/core/src/generator/yaml";
+} from "@subboost/core/generator/rules";
+import { collectDnsPolicyEntries, configToYaml } from "@subboost/core/generator/yaml";
 import {
   normalizeProxyGroupAdvancedConfig,
   resolveProxyGroupMembers,
-} from "../../../packages/core/src/proxy-group-advanced";
+} from "@subboost/core/proxy-group-advanced";
 import {
   normalizeGroupNameWithDefaultEmoji,
   resolveProxyGroupModuleName,
   splitLeadingEmoji,
-} from "../../../packages/core/src/proxy-group-name";
-import { resolveProxyGroupTargetName } from "../../../packages/core/src/proxy-group-targets";
+} from "@subboost/core/proxy-group-name";
+import { resolveProxyGroupTargetName } from "@subboost/core/proxy-group-targets";
 import type {
   CustomProxyGroup,
   GroupListenerBinding,
-} from "../../../packages/core/src/types/config";
-import type { ParsedNode } from "../../../packages/core/src/types/node";
+} from "@subboost/core/types/config";
+import type { ParsedNode } from "@subboost/core/types/node";
 
 function ssNode(name: string, patch: Record<string, unknown> = {}): ParsedNode {
   return {
@@ -192,7 +192,8 @@ describe("core generator edge regressions", () => {
     ).toBe(true);
     expect(
       getEffectiveModuleRules(cn, {
-        ruleSetsByTarget: { cn: null as never },
+        // @ts-expect-error malformed rule list from an imported configuration
+        cn: null,
       }),
     ).toEqual(cn.rules);
   });
@@ -244,8 +245,8 @@ describe("core generator edge regressions", () => {
         name: "LB",
         groupType: "load-balance",
         proxies: ["Node"],
-        url: "https://example.com/generate_204",
-        interval: 300,
+        testUrl: "https://local.subboost.test/generate_204",
+        testInterval: 300,
       }),
     ).toMatchObject({ type: "load-balance", strategy: "consistent-hashing" });
   });

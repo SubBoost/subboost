@@ -4,7 +4,7 @@ import {
   node,
   resetSourceActionMocks,
   source,
-} from "./source-actions.test-utils";
+} from "./source-actions.test-helpers";
 
 describe("createSourceActions relay group references", () => {
   beforeEach(resetSourceActionMocks);

@@ -12,7 +12,6 @@ export default mergeConfig(
   baseConfig,
   defineConfig({
     test: {
-      include: ["test/**/*.test.ts"],
       coverage: {
         provider: "v8",
         include: [
@@ -29,6 +28,8 @@ export default mergeConfig(
           "**/dist/**",
           "**/build/**",
           "**/coverage/**",
+          "**/.tmp/**",
+          "**/out/**",
           "**/.cache/**",
           "**/.turbo/**",
           "**/fixtures/**",

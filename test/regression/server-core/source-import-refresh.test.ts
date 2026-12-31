@@ -4,7 +4,7 @@ import {
   importSubscriptionFromUrl,
   type SourceImportTransportRequest,
   type SourceImportTransportResult,
-} from "../../../packages/server-core/src/subscription/source-import";
+} from "@subboost/server-core/subscription/source-import";
 
 const oneNodeWithParseError = [
   "proxies:",
@@ -67,7 +67,7 @@ describe("static subscription refresh metadata and failures", () => {
 
   it("derives aggregate subscription traffic from static metadata nodes", async () => {
     const { refreshNodeSnapshot } = await import(
-      "../../../packages/server-core/src/subscription/refresh-node-snapshot"
+      "@subboost/server-core/subscription/refresh-node-snapshot"
     );
     const result = await refreshNodeSnapshot({
       config: {
@@ -112,7 +112,7 @@ describe("static subscription refresh metadata and failures", () => {
       },
     }));
     const { refreshNodeSnapshot } = await import(
-      "../../../packages/server-core/src/subscription/refresh-node-snapshot"
+      "@subboost/server-core/subscription/refresh-node-snapshot"
     );
 
     const result = await refreshNodeSnapshot({

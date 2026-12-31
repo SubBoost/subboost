@@ -1,6 +1,6 @@
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ParsedNode } from "../../../packages/core/src/types/node";
+import type { ParsedNode } from "@subboost/core/types/node";
 
 const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
@@ -30,7 +30,7 @@ vi.mock("@subboost/core/node-name-template", () => ({
 }));
 vi.mock("@subboost/ui/lib/utils", () => ({ cn: (...parts: unknown[]) => parts.filter(Boolean).join(" ") }));
 
-import { NodeManagementNodeList } from "../../../packages/ui/src/product/converter/advanced-mode/sections/node-management/node-list";
+import { NodeManagementNodeList } from "@subboost/ui/product/converter/advanced-mode/sections/node-management/node-list";
 
 const plainNode = {
   name: "Plain",

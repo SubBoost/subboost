@@ -124,6 +124,7 @@ describe("custom and template action fallback state", () => {
       enabledProxyGroups: ["select", "auto"],
     });
 
+    // @ts-expect-error intentionally partial template from an older export
     harness.template.applyTemplateConfig({
       template: "standard",
       ruleOrder: [],

@@ -1,7 +1,5 @@
-// @ts-expect-error public coverage tests render with the public React runtime.
-import * as React from "../../../node_modules/react";
-// @ts-expect-error public coverage tests render with the public ReactDOM server runtime.
-import { renderToStaticMarkup } from "../../../node_modules/react-dom/server";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { BaseConfigYamlError, generateClashConfig } from "@subboost/core/generator";
 import {
@@ -126,7 +124,7 @@ function createNodeHarness(overrides: Record<string, unknown> = {}) {
   return { actions, getState: () => state };
 }
 
-describe("public generator and refresh branch coverage", () => {
+describe("public generator and refresh", () => {
   it("refreshes source nodes across blank origins, duplicate ownership, and smart matching", () => {
     const prepared = prepareSourceParsedNodes(
       [

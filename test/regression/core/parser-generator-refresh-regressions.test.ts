@@ -37,7 +37,7 @@ function ssNode(name: string, patch: Record<string, unknown> = {}): ParsedNode {
   } as unknown as ParsedNode;
 }
 
-describe("public core last reachable branch coverage", () => {
+describe("public core last reachable", () => {
   it("covers config-line shared fallback branches through real node option inputs", () => {
     const vmessCommon: Record<string, unknown> = { type: "vmess" };
     applyCommonNodeParams(vmessCommon, {

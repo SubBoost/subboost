@@ -3,7 +3,7 @@ import {
   importSubscriptionFromUrl,
   type SourceImportTransportRequest,
   type SourceImportTransportResult,
-} from "../../../packages/server-core/src/subscription/source-import";
+} from "@subboost/server-core/subscription/source-import";
 
 const mocks = vi.hoisted(() => ({
   parseSubscription: vi.fn(),
@@ -21,7 +21,7 @@ function parseResult(nodes = [node("one")], errors: string[] = []) {
   return { nodes, errors, totalParsed: nodes.length, totalFailed: errors.length };
 }
 
-describe("server-core source import branch coverage", () => {
+describe("server-core source import", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.parseSubscription.mockReturnValue(parseResult());

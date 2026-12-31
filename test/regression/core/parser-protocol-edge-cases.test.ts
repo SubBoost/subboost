@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { parsePlatformProxyLine } from "../../../packages/core/src/parser/platform/parse-platform-proxy-line";
-import { parseHttp, parseSimpleProxy, parseSocks, parseSsh } from "../../../packages/core/src/parser/protocols/simple-proxy";
-import { parseVMess } from "../../../packages/core/src/parser/protocols/vmess";
-import { parseVLESS } from "../../../packages/core/src/parser/protocols/vless";
+import { parsePlatformProxyLine } from "@subboost/core/parser/platform/parse-platform-proxy-line";
+import { parseHttp, parseSimpleProxy, parseSocks, parseSsh } from "@subboost/core/parser/protocols/simple-proxy";
+import { parseVMess } from "@subboost/core/parser/protocols/vmess";
+import { parseVLESS } from "@subboost/core/parser/protocols/vless";
 
 const UUID = "11111111-1111-4111-8111-111111111111";
 
@@ -14,7 +14,7 @@ function b64url(value: string): string {
   return Buffer.from(value).toString("base64url");
 }
 
-describe("public core parser extra branch coverage", () => {
+describe("public core parser extra", () => {
   it("covers platform parser fallbacks and WireGuard optional fields", () => {
     expect(parsePlatformProxyLine("   ")).toBeNull();
     expect(parsePlatformProxyLine("not a platform proxy line")).toBeNull();

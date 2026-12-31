@@ -2,26 +2,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-
-const publicRoot = path.resolve(__dirname, "../..");
-
-function shellTimeout(defaultMs: number): number {
-  return process.platform === "win32" ? 120_000 : defaultMs;
-}
-
-function runBash(script: string) {
-  return spawnSync("bash", ["-lc", 'exec "$BASH" -s'], {
-    cwd: publicRoot,
-    encoding: "utf8",
-    input: script,
-    timeout: shellTimeout(30_000),
-    env: { ...process.env, LC_ALL: "C.UTF-8" },
-  });
-}
-
-function composeModel(hostIp: string | null = "127.0.0.1", published = "31000") {
-  return JSON.stringify({ services: { app: { ports: [{ ...(hostIp ? { host_ip: hostIp } : {}), target: 3000, published, protocol: "tcp" }] } } }, null, 2);
-}
+import { publicRoot, shellTimeout, runBash } from "./selfhost-shell.test-helpers";
+import { composeModel, firstUpdateScenario } from "./selfhost-update.test-helpers";
 
 function installScenario(options = "", dockerVersion = "28.1.0", hostIp: string | null = "127.0.0.1") {
   return runBash(`
@@ -58,101 +40,6 @@ JSON
     wait_for_health() { return 0; }
     main
     grep -E '^(APP_URL|SUBBOOST_PORT|SUBBOOST_BIND_ADDRESS)=' "$SUBBOOST_HOME/.env"
-  `);
-}
-
-type UpdateScenario = "matching" | "different" | "missing" | "current" | "handoff" | "handoff-fails";
-
-function firstUpdateScenario(scenario: UpdateScenario, binding = "", hostIp: string | null = binding || null, succeeds = ["matching", "current", "handoff"].includes(scenario), noParser = false, oldHost: string | null = binding || null, candidatePort = "31000", oldPort = "31000", envPort = "31000") {
-  return runBash(`
-    set -Eeuo pipefail
-    base="$(mktemp -d)"
-    trap 'rm -rf "$base"' EXIT
-    mkdir -p "$base/tmp" "$base/home" "$base/bin" "$base/release"
-    export TMPDIR="$base/tmp" SUBBOOST_HOME="$base/home" SUBBOOST_BIN="$base/bin/subboost"
-    unset SUBBOOST_MANAGER_HANDOFF; export DOCKER_LOG="$base/docker.log"
-    ${["matching", "different", "missing"].includes(scenario) ? "export SUBBOOST_MANAGER_HANDOFF=1" : ""}
-    export SUBBOOST_DOCTOR_HEALTH_ATTEMPTS=1 SUBBOOST_DOCTOR_HEALTH_INTERVAL_SECONDS=0
-    cp local/scripts/subboost.sh "$base/manager"
-    cp "$base/manager" "$base/release/manager"
-    cp local/docker-compose.image.yml "$base/release/compose.yml"
-    if [ '${scenario}' = different ]; then printf '# different manager\\n' >> "$base/release/manager"; fi
-    if [ '${scenario}' = handoff ]; then echo 'echo release-manager-finished' >> "$base/release/manager"; fi
-    if [ '${scenario}' = handoff-fails ]; then printf '#!/usr/bin/env bash\\necho RELEASE_STUB_EXECUTED\\nexit 37\\n' > "$base/release/manager"; fi
-    cat > "$base/release/release.json" <<'JSON'
-{"image":"new-image","composeUrl":"compose.yml","managerUrl":"manager"}
-JSON
-    printf '#!/usr/bin/env bash\\necho LEGACY_MANAGER_EXECUTED\\nexit 37\\n' > "$SUBBOOST_BIN"
-    cp "$base/release/compose.yml" "$SUBBOOST_HOME/docker-compose.yml"
-    release_url="file://$base/release/release.json"
-    if [ '${scenario}' = missing ]; then release_url="file://$base/release/missing.json"; fi
-    cat > "$SUBBOOST_HOME/.env" <<ENV
-SUBBOOST_RELEASE_URL=$release_url
-SUBBOOST_IMAGE=old-image
-POSTGRES_DB=subboost
-POSTGRES_USER=subboost
-POSTGRES_PASSWORD=password
-DATABASE_URL=postgresql://subboost:password@db:5432/subboost?schema=public
-ENCRYPTION_KEY=key
-JWT_SECRET=jwt
-CRON_SECRET=cron
-APP_URL=http://local.subboost.test:31000
-SUBBOOST_PORT=${envPort}
-ENV
-    if [ -n '${binding}' ]; then printf 'SUBBOOST_BIND_ADDRESS=%s\\n' '${binding}' >> "$SUBBOOST_HOME/.env"; fi
-    : > "$DOCKER_LOG"
-    sudo() { if [ "$1" = chown ]; then return 0; fi; "$@"; }
-    curl() { return 0; }
-    docker() {
-      printf '%s\\n' "$*" >> "$DOCKER_LOG"
-      case "$1" in
-        info) return 0 ;;
-        inspect)
-          case "$*" in
-            *'{{.Image}}'*) printf 'sha256:old-image\\n' ;;
-            *'.State.Status'*) printf 'running\\n' ;;
-            *'.State.Health'*) printf 'healthy\\n' ;;
-          esac
-          return 0 ;;
-        compose)
-          case "$*" in
-            *' config --services') printf 'app\\ndb\\ncron\\n' ;;
-            *' config --format json')
-              case "$*" in
-                *candidate-compose.yml*) printf '%s\\n' '${composeModel(hostIp, candidatePort)}' ;;
-                *) printf '%s\\n' '${composeModel(oldHost, oldPort)}' ;;
-              esac ;;
-            *' ps -q app') printf 'app-id\\n' ;;
-            *' ps -q db') printf 'db-id\\n' ;;
-            *' ps -q cron') printf 'cron-id\\n' ;;
-            *'pg_dump -Fc'*) printf 'custom-dump' ;;
-            *'pg_restore --list'*) cat >/dev/null ;;
-          esac
-          return 0 ;;
-      esac
-      return 0
-    }
-    export -f sudo curl docker
-    ${noParser ? 'command() { if [ "$1" = -v ]; then case "$2" in python3|node|jq) return 1;; esac; fi; builtin command "$@"; }; export -f command' : ""}
-    set +e
-    bash "$base/manager" update
-    status=$?
-    set -e
-    printf 'update-status=%s\\n' "$status"
-    [ -z "$(find "$TMPDIR" -mindepth 1 -print -quit)" ]
-    if [ '${succeeds ? "1" : "0"}' = 1 ]; then
-      [ "$status" = 0 ]
-      cmp -s "$base/release/manager" "$SUBBOOST_BIN"
-      grep -qx 'APP_URL=http://local.subboost.test:31000' "$SUBBOOST_HOME/.env"
-      grep -qx 'SUBBOOST_PORT=${envPort}' "$SUBBOOST_HOME/.env"
-      if [ -n '${binding}' ]; then grep -qx 'SUBBOOST_BIND_ADDRESS=${binding}' "$SUBBOOST_HOME/.env"; else ! grep -q '^SUBBOOST_BIND_ADDRESS=' "$SUBBOOST_HOME/.env"; fi
-      printf 'legacy-settings-preserved\\n'
-    else
-      [ "$status" != 0 ]
-      ! grep -Eq ' (pull|stop|up)( |$)' "$DOCKER_LOG"
-      grep -q LEGACY_MANAGER_EXECUTED "$SUBBOOST_BIN"
-      printf 'stopped-before-docker\\n'
-    fi
   `);
 }
 
@@ -209,7 +96,7 @@ describe("self-host access and temporary workspace", () => {
     expect(installed.status, installed.stderr).toBe(0);
     expect(installed.stdout).toContain("SUBBOOST_PORT=31000");
     for (const noParser of [false, true]) {
-      const updated = firstUpdateScenario("matching", "", null, true, noParser, null, "31000", "31000", "031000");
+      const updated = firstUpdateScenario("matching", { noParser, envPort: "031000" });
       expect(updated.status, `${updated.stdout}\n${updated.stderr}`).toBe(0);
       expect(updated.stdout).toContain("legacy-settings-preserved");
     }
@@ -292,31 +179,31 @@ describe("self-host access and temporary workspace", () => {
   }, 60_000);
 
   it("stops an unsafe restricted update before pull while preserving legacy and restricted healthy updates", () => {
-    const unsafe = firstUpdateScenario("matching", "127.0.0.1", null, false);
+    const unsafe = firstUpdateScenario("matching", { binding: "127.0.0.1", hostIp: null, succeeds: false });
     expect(unsafe.status, `${unsafe.stdout}\n${unsafe.stderr}`).toBe(0);
     expect(unsafe.stdout).toContain("stopped-before-docker");
     expect(unsafe.stderr).toContain("Compose");
     for (const [binding, hostIp] of [["", null], ["127.0.0.1", "127.0.0.1"]] as const) {
-      const healthy = firstUpdateScenario("matching", binding, hostIp);
+      const healthy = firstUpdateScenario("matching", { binding, hostIp });
       expect(healthy.status, `${healthy.stdout}\n${healthy.stderr}`).toBe(0);
       expect(healthy.stdout).toContain("legacy-settings-preserved");
     }
   }, 60_000);
 
   it("preserves a loopback binding written directly in an old Compose file", () => {
-    const exposed = firstUpdateScenario("matching", "", null, false, false, "127.0.0.1");
+    const exposed = firstUpdateScenario("matching", { succeeds: false, oldHost: "127.0.0.1" });
     expect(exposed.status, `${exposed.stdout}\n${exposed.stderr}`).toBe(0);
     expect(exposed.stdout).toContain("stopped-before-docker");
     expect(exposed.stderr).toContain("Compose");
-    const unchanged = firstUpdateScenario("matching", "", "127.0.0.1", true, false, "127.0.0.1");
+    const unchanged = firstUpdateScenario("matching", { hostIp: "127.0.0.1", oldHost: "127.0.0.1" });
     expect(unchanged.status, `${unchanged.stdout}\n${unchanged.stderr}`).toBe(0);
-    const portChanged = firstUpdateScenario("matching", "", "127.0.0.1", false, false, "127.0.0.1", "31001");
+    const portChanged = firstUpdateScenario("matching", { hostIp: "127.0.0.1", succeeds: false, oldHost: "127.0.0.1", candidatePort: "31001" });
     expect(portChanged.status, `${portChanged.stdout}\n${portChanged.stderr}`).toBe(0);
     expect(portChanged.stdout).toContain("stopped-before-docker");
-    const oldPortChanged = firstUpdateScenario("matching", "", null, false, false, null, "31000", "31001");
+    const oldPortChanged = firstUpdateScenario("matching", { succeeds: false, oldPort: "31001" });
     expect(oldPortChanged.status, `${oldPortChanged.stdout}\n${oldPortChanged.stderr}`).toBe(0);
     expect(oldPortChanged.stdout).toContain("stopped-before-docker");
-    const noParser = firstUpdateScenario("matching", "", "127.0.0.1", false, true, "127.0.0.1");
+    const noParser = firstUpdateScenario("matching", { hostIp: "127.0.0.1", succeeds: false, noParser: true, oldHost: "127.0.0.1" });
     expect(noParser.status, `${noParser.stdout}\n${noParser.stderr}`).toBe(0);
     expect(noParser.stderr).toContain("Install Python 3, Node.js, or jq");
   }, 90_000);
@@ -438,10 +325,10 @@ describe("self-host access and temporary workspace", () => {
     expect(unsafe.stderr).toContain("Install Python 3, Node.js, or jq");
     const http = installScenario(`export SUBBOOST_ACCESS_MODE=public-http APP_URL=http://local.subboost.test\n${noParser}`, "28.1.0", null);
     expect(http.status, http.stderr).toBe(0);
-    const old = firstUpdateScenario("matching", "", null, true, true);
+    const old = firstUpdateScenario("matching", { noParser: true });
     expect(old.status, `${old.stdout}\n${old.stderr}`).toBe(0);
     expect(old.stdout).toContain("legacy-settings-preserved");
-    const update = firstUpdateScenario("matching", "127.0.0.1", "127.0.0.1", false, true);
+    const update = firstUpdateScenario("matching", { binding: "127.0.0.1", hostIp: "127.0.0.1", succeeds: false, noParser: true });
     expect(update.status, `${update.stdout}\n${update.stderr}`).toBe(0);
     expect(update.stderr).toContain("Install Python 3, Node.js, or jq");
     expect(update.stdout).toContain("stopped-before-docker");

@@ -5,11 +5,11 @@ import {
   buildCnRuleCandidatesFromSources,
   collectCnCandidateParents,
   normalizeRuleListLines,
-} from "../../../packages/core/src/rules/cn-candidate-utils";
-import { parseCustomRuleBatchImport } from "../../../packages/core/src/rules/custom-rule-batch-import";
-import { isPrivateOrReservedIp } from "../../../packages/server-core/src/subscription/ssrf-ip";
+} from "@subboost/core/rules/cn-candidate-utils";
+import { parseCustomRuleBatchImport } from "@subboost/core/rules/custom-rule-batch-import";
+import { isPrivateOrReservedIp } from "@subboost/server-core/subscription/ssrf-ip";
 
-describe("public rule and SSRF edge branch coverage", () => {
+describe("public rule and SSRF edge", () => {
   it("parses sparse custom-rule batch imports without losing row diagnostics", () => {
     const result = parseCustomRuleBatchImport({
       text: [
@@ -231,7 +231,7 @@ describe("public rule and SSRF edge branch coverage", () => {
 
     try {
       const { buildLocalCnRuleCandidates } = await import(
-        "../../../packages/core/src/rules/cn-candidate-utils"
+        "@subboost/core/rules/cn-candidate-utils"
       );
 
       const candidates = buildLocalCnRuleCandidates({

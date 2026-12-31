@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { parseAnyTLS } from "../../../packages/core/src/parser/protocols/anytls";
-import { parseHysteria } from "../../../packages/core/src/parser/protocols/hysteria";
-import { parseHysteria2 } from "../../../packages/core/src/parser/protocols/hysteria2";
-import { parseSnell } from "../../../packages/core/src/parser/protocols/snell";
-import { parseSS } from "../../../packages/core/src/parser/protocols/ss";
-import { parseSSR } from "../../../packages/core/src/parser/protocols/ssr";
-import { parseTrojan } from "../../../packages/core/src/parser/protocols/trojan";
-import { parseTuic } from "../../../packages/core/src/parser/protocols/tuic";
-import { parseVLESS } from "../../../packages/core/src/parser/protocols/vless";
-import { parseVMess } from "../../../packages/core/src/parser/protocols/vmess";
-import { parseWireGuard } from "../../../packages/core/src/parser/protocols/wireguard";
+import { parseAnyTLS } from "@subboost/core/parser/protocols/anytls";
+import { parseHysteria } from "@subboost/core/parser/protocols/hysteria";
+import { parseHysteria2 } from "@subboost/core/parser/protocols/hysteria2";
+import { parseSnell } from "@subboost/core/parser/protocols/snell";
+import { parseSS } from "@subboost/core/parser/protocols/ss";
+import { parseSSR } from "@subboost/core/parser/protocols/ssr";
+import { parseTrojan } from "@subboost/core/parser/protocols/trojan";
+import { parseTuic } from "@subboost/core/parser/protocols/tuic";
+import { parseVLESS } from "@subboost/core/parser/protocols/vless";
+import { parseVMess } from "@subboost/core/parser/protocols/vmess";
+import { parseWireGuard } from "@subboost/core/parser/protocols/wireguard";
 
 const UUID = "11111111-1111-4111-8111-111111111111";
 

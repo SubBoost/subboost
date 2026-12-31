@@ -6,20 +6,20 @@ const parserMocks = vi.hoisted(() => ({
   qx: vi.fn(),
 }));
 
-vi.mock("../../../packages/core/src/parser/platform/peggy/surge", () => ({
+vi.mock("@subboost/core/parser/platform/peggy/surge", () => ({
   default: () => ({ parse: parserMocks.surge }),
 }));
 
-vi.mock("../../../packages/core/src/parser/platform/peggy/loon", () => ({
+vi.mock("@subboost/core/parser/platform/peggy/loon", () => ({
   default: () => ({ parse: parserMocks.loon }),
 }));
 
-vi.mock("../../../packages/core/src/parser/platform/peggy/qx", () => ({
+vi.mock("@subboost/core/parser/platform/peggy/qx", () => ({
   default: () => ({ parse: parserMocks.qx }),
 }));
 
 async function parse(line: string, context?: unknown) {
-  const mod = await import("../../../packages/core/src/parser/platform/parse-platform-proxy-line");
+  const mod = await import("@subboost/core/parser/platform/parse-platform-proxy-line");
   return mod.parsePlatformProxyLine(line, context as never);
 }
 

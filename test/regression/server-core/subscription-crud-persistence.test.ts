@@ -6,9 +6,9 @@ import {
   normalizeSubscriptionNodeList,
   serializeSubscriptionSummaryData,
   validateSubscriptionNodeList,
-} from "../../../packages/server-core/src/subscription/crud";
-import { buildSubscriptionResponseHeaders } from "../../../packages/server-core/src/subscription/response-headers";
-import { normalizeSavedSourcesForPersistence } from "../../../packages/server-core/src/subscription/saved-sources";
+} from "@subboost/server-core/subscription/crud";
+import { buildSubscriptionResponseHeaders } from "@subboost/server-core/subscription/response-headers";
+import { normalizeSavedSourcesForPersistence } from "@subboost/server-core/subscription/saved-sources";
 
 describe("subscription CRUD boundary behavior", () => {
   it("returns an empty normalized node list for non-array payloads", () => {

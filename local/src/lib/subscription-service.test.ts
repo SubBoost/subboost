@@ -1,105 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  buildSubscriptionCacheExpiry,
-  buildSubscriptionFetchCallbacks,
-  createSubscription,
-  deleteSubscription,
-  duplicateSubscription,
-  formatSubscription,
-  formatSubscriptionDetail,
-  generateSubscriptionYaml,
-  getSubscription,
-  listSubscriptions,
-  refreshSubscription,
-  resetSubscriptionLink,
-  updateSubscription,
-  type SubscriptionRow,
-} from "./subscription-service";
-
-const mocks = vi.hoisted(() => ({
-  generateClashYaml: vi.fn(),
-  buildGenerateOptionsFromConfig: vi.fn(),
-  getEffectiveTestOptions: vi.fn(),
-  buildProxyProvidersFromConfig: vi.fn(),
-  prepareRefreshCacheResult: vi.fn(),
-  refreshNodeSnapshot: vi.fn(),
-  buildManualRefreshFailureResponse: vi.fn(),
-  buildManualRefreshSuccessResponseBody: vi.fn(),
-  importSourceUrlDirect: vi.fn(),
-  fetchSourceUserInfoHeadersDirect: vi.fn(),
-  getAppUrl: vi.fn(),
-  prisma: {
-    subscription: {
-      findMany: vi.fn(),
-      create: vi.fn(),
-      findFirst: vi.fn(),
-      findUnique: vi.fn(),
-      update: vi.fn(),
-      updateMany: vi.fn(),
-      delete: vi.fn(),
-    },
-    subscriptionAutoUpdateState: { upsert: vi.fn() },
-    $transaction: vi.fn(),
-  },
-}));
-
-vi.mock("@subboost/core/generator", () => ({
-  generateClashYaml: mocks.generateClashYaml,
-}));
-
-vi.mock("@subboost/core/subscription/config-utils", () => ({
-  buildGenerateOptionsFromConfig: mocks.buildGenerateOptionsFromConfig,
-  getEffectiveTestOptions: mocks.getEffectiveTestOptions,
-}));
-
-vi.mock("@subboost/core/subscription/proxy-providers", () => ({
-  buildProxyProvidersFromConfig: mocks.buildProxyProvidersFromConfig,
-}));
-
-vi.mock("@subboost/server-core/subscription", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@subboost/server-core/subscription")>();
-  return {
-    ...actual,
-    buildManualRefreshFailureResponse: mocks.buildManualRefreshFailureResponse,
-    buildManualRefreshSuccessResponseBody: mocks.buildManualRefreshSuccessResponseBody,
-    prepareRefreshCacheResult: mocks.prepareRefreshCacheResult,
-    refreshNodeSnapshot: mocks.refreshNodeSnapshot,
-  };
-});
-
-vi.mock("./crypto", () => ({
-  encryptJson: (value: unknown) => JSON.stringify(value),
-  decryptJson: (value: string | null | undefined, fallback: unknown) => {
-    if (!value) return fallback;
-    try {
-      return JSON.parse(value);
-    } catch {
-      return fallback;
-    }
-  },
-  decryptJsonObject: (value: string | null | undefined) => {
-    if (!value) return {};
-    try {
-      const parsed = JSON.parse(value);
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-    } catch {
-      return {};
-    }
-  },
-}));
-
-vi.mock("./env", () => ({
-  getAppUrl: mocks.getAppUrl,
-}));
-
-vi.mock("./prisma", () => ({
-  prisma: mocks.prisma,
-}));
-
-vi.mock("./source-import", () => ({
-  importSourceUrlDirect: mocks.importSourceUrlDirect,
-  fetchSourceUserInfoHeadersDirect: mocks.fetchSourceUserInfoHeadersDirect,
-}));
+import { mocks, node, row } from "./subscription-service.test-helpers";
+import { describe, expect, it } from "vitest";
+import { createSubscription, deleteSubscription, duplicateSubscription, formatSubscription, formatSubscriptionDetail, getSubscription, listSubscriptions, resetSubscriptionLink, updateSubscription } from "./subscription-service";
 
 describe("subscription link rotation", () => {
   it("uses an atomic owner and old-token comparison and updates no other fields", async () => {
@@ -121,56 +22,6 @@ describe("subscription link rotation", () => {
     await expect(resetSubscriptionLink("other", "sub-1", "old")).resolves.toEqual({ status: "not_found" });
   });
 });
-
-function node(name = "Node") {
-  return {
-    name,
-    type: "ss",
-    server: "node.example.com",
-    port: 443,
-    cipher: "aes-128-gcm",
-    password: "secret",
-  };
-}
-
-function row(overrides: Partial<SubscriptionRow> = {}): SubscriptionRow {
-  return {
-    id: "sub-1",
-    ownerId: "owner-1",
-    name: "Saved",
-    token: "token-1",
-    isPrimary: true,
-    encryptedUrls: JSON.stringify(["https://example.com/sub"]),
-    encryptedNodes: JSON.stringify([node()]),
-    encryptedConfig: JSON.stringify({
-      sources: [{ id: "source-1", type: "url", content: "https://example.com/sub" }],
-      smartNodeMatchingEnabled: false,
-      testUrl: "https://test.example.com",
-      testInterval: 600,
-    }),
-    encryptedSubscriptionInfo: JSON.stringify({ upload: 2048, total: 4096 }),
-    autoUpdateInterval: 86400,
-    cacheExpiresAt: new Date("2026-06-01T01:00:00.000Z"),
-    lastAccessedAt: new Date("2026-06-01T02:00:00.000Z"),
-    lastUpdatedAt: new Date("2026-06-01T03:00:00.000Z"),
-    createdAt: new Date("2026-06-01T00:00:00.000Z"),
-    updatedAt: new Date("2026-06-01T04:00:00.000Z"),
-    autoUpdateState: {
-      externalFailureCount: 2,
-      failureSourceState: null,
-      lastFailedAt: new Date("2026-06-01T05:00:00.000Z"),
-      lastAttemptedAt: new Date("2026-06-01T06:00:00.000Z"),
-      nodeQuotaFailureCount: 2,
-      lastNodeQuotaExceededAt: new Date("2026-06-01T06:30:00.000Z"),
-      lastNodeQuotaActual: 120,
-      lastNodeQuotaLimit: 100,
-      disabledAt: null,
-      disabledReason: null,
-      disabledPreviousInterval: null,
-    },
-    ...overrides,
-  };
-}
 
 describe("local subscription service", () => {
   it("duplicates saved content with a new link and fresh runtime state", async () => {
@@ -194,49 +45,6 @@ describe("local subscription service", () => {
       include: { autoUpdateState: true },
     });
   });
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.getAppUrl.mockReturnValue("http://127.0.0.1:3001");
-    mocks.prepareRefreshCacheResult.mockReturnValue({
-      ok: true,
-      nodeCount: 1,
-      refreshedConfig: { sources: [{ id: "source-1", type: "url", content: "https://example.com/sub" }] },
-    });
-    mocks.refreshNodeSnapshot.mockResolvedValue({
-      nodes: [node("Fresh")],
-      savedSources: [{ id: "source-1", type: "url", content: "https://example.com/sub" }],
-      subscriptionInfo: { upload: 1, total: 2048 },
-    });
-    mocks.buildManualRefreshFailureResponse.mockReturnValue({ error: "refresh failed" });
-    mocks.buildManualRefreshSuccessResponseBody.mockReturnValue({ ok: true, nodeCount: 1 });
-    mocks.getEffectiveTestOptions.mockReturnValue({ testUrl: "https://test.example.com", testInterval: 600 });
-    mocks.buildProxyProvidersFromConfig.mockReturnValue(null);
-    mocks.buildGenerateOptionsFromConfig.mockReturnValue({ nodes: [node()] });
-    mocks.generateClashYaml.mockReturnValue("mixed-port: 7890\n");
-    mocks.prisma.subscription.findMany.mockResolvedValue([row()]);
-    mocks.prisma.subscription.create.mockResolvedValue(row({ name: "Created" }));
-    mocks.prisma.subscription.findFirst.mockResolvedValue(row());
-    mocks.prisma.subscription.findUnique.mockResolvedValue(row());
-    mocks.prisma.subscription.update.mockResolvedValue(row({ name: "Updated" }));
-    mocks.prisma.subscription.updateMany.mockResolvedValue({ count: 1 });
-    mocks.prisma.subscriptionAutoUpdateState.upsert.mockResolvedValue({});
-    mocks.prisma.subscription.delete.mockResolvedValue(row());
-    mocks.prisma.$transaction.mockImplementation(async (callback) => callback({
-      subscription: {
-        update: mocks.prisma.subscription.update,
-        updateMany: mocks.prisma.subscription.updateMany,
-      },
-      subscriptionAutoUpdateState: { upsert: mocks.prisma.subscriptionAutoUpdateState.upsert },
-    }));
-    mocks.importSourceUrlDirect.mockResolvedValue({
-      ok: true,
-      parsedNodes: [node("Imported")],
-      parseErrors: [],
-      headers: { "subscription-userinfo": "upload=1; total=2048" },
-    });
-    mocks.fetchSourceUserInfoHeadersDirect.mockResolvedValue({ "subscription-userinfo": "upload=1; total=2048" });
-  });
-
   it("formats subscription summaries and details from encrypted fields", () => {
     const summary = formatSubscription(row());
     expect(summary).toMatchObject({
@@ -261,7 +69,7 @@ describe("local subscription service", () => {
     });
 
     expect(formatSubscriptionDetail(row())).toMatchObject({
-      urls: ["https://example.com/sub"],
+      urls: ["https://local.subboost.test/sub"],
       nodes: [expect.objectContaining({ name: "Node" })],
       config: expect.objectContaining({ smartNodeMatchingEnabled: false }),
       subscriptionInfo: { upload: 2048, total: 4096 },
@@ -314,7 +122,7 @@ describe("local subscription service", () => {
 
     await expect(getSubscription("owner-1", "sub-1")).resolves.toMatchObject({
       id: "sub-1",
-      urls: ["https://example.com/sub"],
+      urls: ["https://local.subboost.test/sub"],
     });
 
     mocks.prisma.subscription.findFirst.mockResolvedValueOnce(null);
@@ -338,12 +146,12 @@ describe("local subscription service", () => {
     await expect(
       createSubscription("owner-1", {
         name: " Created ",
-        urls: [" https://example.com/sub ", ""],
+        urls: [" https://local.subboost.test/sub ", ""],
         nodes: [node()],
         autoUpdateInterval: "3600",
         subscriptionInfo: { upload: 2048, total: 4096 },
         config: {
-          sources: [{ type: "url", content: "https://example.com/sub" }],
+          sources: [{ type: "url", content: "https://local.subboost.test/sub" }],
         },
         smartNodeMatchingEnabled: false,
       })
@@ -354,7 +162,7 @@ describe("local subscription service", () => {
         ownerId: "owner-1",
         name: "Created",
         token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
-        encryptedUrls: JSON.stringify(["https://example.com/sub"]),
+        encryptedUrls: JSON.stringify(["https://local.subboost.test/sub"]),
         encryptedNodes: expect.stringContaining('"name":"Node"'),
         encryptedConfig: expect.stringContaining('"smartNodeMatchingEnabled":false'),
         encryptedSubscriptionInfo: expect.stringContaining('"total":4096'),
@@ -446,7 +254,7 @@ describe("local subscription service", () => {
             {
               id: "provider",
               type: "url",
-              content: "https://provider.example/sub",
+              content: "https://local.subboost.test/sub",
               useProxyProviders: true,
             },
           ],
@@ -469,9 +277,9 @@ describe("local subscription service", () => {
 
     await updateSubscription("owner-1", "sub-1", {
       name: " Updated ",
-      urls: ["https://new.example/sub"],
+      urls: ["https://local.subboost.test/sub"],
       nodes: [node("New")],
-      config: { sources: [{ id: "s1", type: "url", content: "https://new.example/sub" }] },
+      config: { sources: [{ id: "s1", type: "url", content: "https://local.subboost.test/sub" }] },
       smartNodeMatchingEnabled: true,
       subscriptionInfo: { download: 4096, total: 8192 },
       autoUpdateInterval: "",
@@ -481,7 +289,7 @@ describe("local subscription service", () => {
       where: { id: "sub-1" },
       data: expect.objectContaining({
         name: "Updated",
-        encryptedUrls: JSON.stringify(["https://new.example/sub"]),
+        encryptedUrls: JSON.stringify(["https://local.subboost.test/sub"]),
         encryptedNodes: expect.stringContaining('"name":"New"'),
         encryptedConfig: expect.stringContaining('"smartNodeMatchingEnabled":true'),
         encryptedSubscriptionInfo: expect.stringContaining('"download":4096'),
@@ -547,7 +355,7 @@ describe("local subscription service", () => {
       row({
         encryptedConfig: JSON.stringify({
           staleSetting: true,
-          sources: [{ id: "old", type: "url", content: "https://old.example/sub" }],
+          sources: [{ id: "old", type: "url", content: "https://203.0.113.20/sub" }],
         }),
       })
     );
@@ -555,7 +363,7 @@ describe("local subscription service", () => {
     await updateSubscription("owner-1", "sub-1", {
       config: {
         freshSetting: true,
-        sources: [{ id: "new", type: "url", content: "https://new.example/sub" }],
+        sources: [{ id: "new", type: "url", content: "https://local.subboost.test/sub" }],
       },
     });
 
@@ -566,133 +374,4 @@ describe("local subscription service", () => {
     expect(JSON.parse(encryptedConfig)).not.toHaveProperty("staleSetting");
   });
 
-  it("builds fetch callbacks for refresh source imports", async () => {
-    const callbacks = buildSubscriptionFetchCallbacks();
-
-    await expect(
-      callbacks.fetchUrlNodes({
-        id: "source-1",
-        type: "url",
-        content: "https://example.com/sub",
-        userinfoUrl: "https://example.com/info",
-        userinfoUserAgent: "UA",
-      } as any)
-    ).resolves.toEqual({
-      ok: true,
-      nodes: [node("Imported")],
-      errors: [],
-      headers: { "subscription-userinfo": "upload=1; total=2048" },
-    });
-
-    mocks.importSourceUrlDirect.mockResolvedValueOnce({
-      ok: false,
-      responseStatus: 500,
-      error: "HTTP 500",
-      publicReason: "HTTP 500",
-      errorInfo: { category: "network" },
-    });
-    await expect(callbacks.fetchUrlNodes({ id: "bad", type: "url", content: "https://bad.example" } as any)).resolves.toMatchObject({
-      ok: false,
-      responseStatus: 500,
-      error: "HTTP 500",
-    });
-
-    await expect(callbacks.fetchUrlUserInfo({ id: "source-1", type: "url", content: "", useProxyProviders: true, userinfoUrl: "x" })).resolves.toEqual({
-      "subscription-userinfo": "upload=1; total=2048",
-    });
-
-    await callbacks.fetchUrlNodes({ id: "source-2", type: "url", content: "https://example.com/sub" } as any);
-    expect(mocks.importSourceUrlDirect).toHaveBeenLastCalledWith({ url: "https://example.com/sub" });
-
-    mocks.importSourceUrlDirect.mockResolvedValueOnce({
-      ok: false,
-      error: "network",
-      errorInfo: { category: "network" },
-    });
-    await expect(callbacks.fetchUrlNodes({ id: "bad-2", type: "url", content: "https://bad.example" } as any)).resolves.toEqual({
-      ok: false,
-      nodes: [],
-      responseStatus: undefined,
-      error: "network",
-      errorInfo: { category: "network" },
-      publicReason: undefined,
-    });
-  });
-
-  it("refreshes subscriptions and persists successful snapshots", async () => {
-    expect(buildSubscriptionCacheExpiry(new Date("2026-06-01T00:00:00.000Z")).toISOString()).toBe(
-      "2026-06-01T01:00:00.000Z"
-    );
-
-    await expect(refreshSubscription("owner-1", "sub-1")).resolves.toEqual({
-      ok: true,
-      body: { ok: true, nodeCount: 1 },
-    });
-    expect(mocks.prisma.$transaction).toHaveBeenCalled();
-    expect(mocks.prisma.subscriptionAutoUpdateState.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        update: expect.objectContaining({
-          nodeQuotaFailureCount: 0,
-          lastNodeQuotaExceededAt: null,
-          lastNodeQuotaActual: null,
-          lastNodeQuotaLimit: null,
-        }),
-      })
-    );
-
-    mocks.prisma.subscription.updateMany.mockResolvedValueOnce({ count: 0 });
-    await expect(refreshSubscription("owner-1", "sub-1")).resolves.toEqual({
-      ok: false,
-      response: {
-        body: {
-          error: "Subscription changed while refresh was in progress.",
-          code: "SUBSCRIPTION_CHANGED",
-        },
-        status: 409,
-      },
-    });
-
-    mocks.prepareRefreshCacheResult.mockReturnValueOnce({ ok: false, reason: "too_many_nodes" });
-    await expect(refreshSubscription("owner-1", "sub-1")).resolves.toEqual({
-      ok: false,
-      response: { error: "refresh failed" },
-    });
-
-    mocks.prisma.subscription.findFirst.mockResolvedValueOnce(null);
-    await expect(refreshSubscription("owner-1", "missing")).resolves.toBeNull();
-  });
-
-  it("generates YAML and updates access time when a subscription has nodes or proxy providers", async () => {
-    await expect(generateSubscriptionYaml("token-1")).resolves.toMatchObject({
-      yaml: "mixed-port: 7890\n",
-      name: "Saved",
-      subscriptionInfo: { upload: 2048, total: 4096 },
-      cacheExpirySeconds: 3600,
-      autoUpdateIntervalSeconds: 86400,
-      isAdmin: true,
-    });
-    expect(mocks.buildGenerateOptionsFromConfig).toHaveBeenCalledWith(
-      expect.objectContaining({ sources: expect.any(Array) }),
-      expect.objectContaining({ nodes: [expect.objectContaining({ name: "Node" })], proxyProviders: null })
-    );
-    expect(mocks.prisma.subscription.update).toHaveBeenCalledWith({
-      where: { id: "sub-1" },
-      data: { lastAccessedAt: expect.any(Date) },
-    });
-
-    mocks.prisma.subscription.findUnique.mockResolvedValueOnce(null);
-    await expect(generateSubscriptionYaml("missing")).resolves.toBeNull();
-
-    mocks.prisma.subscription.findUnique.mockResolvedValueOnce(
-      row({ encryptedNodes: JSON.stringify([]), encryptedConfig: JSON.stringify({}) })
-    );
-    mocks.buildProxyProvidersFromConfig.mockReturnValueOnce(null);
-    await expect(generateSubscriptionYaml("empty")).resolves.toBeNull();
-
-    mocks.prisma.subscription.findUnique.mockResolvedValueOnce(
-      row({ encryptedNodes: JSON.stringify([]), encryptedConfig: JSON.stringify({ proxyProviders: { provider: {} } }) })
-    );
-    mocks.buildProxyProvidersFromConfig.mockReturnValueOnce({ provider: { url: "https://example.com/provider.yaml" } });
-    await expect(generateSubscriptionYaml("provider-only")).resolves.toMatchObject({ yaml: "mixed-port: 7890\n" });
-  });
 });

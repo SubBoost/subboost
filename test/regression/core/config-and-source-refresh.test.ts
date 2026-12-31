@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { buildGenerateOptionsFromConfig } from "../../../packages/core/src/subscription/config-utils";
+import { buildGenerateOptionsFromConfig } from "@subboost/core/subscription/config-utils";
 import {
   mergeParsedSourceNodes,
   prepareSourceParsedNodes,
-} from "../../../packages/core/src/subscription/source-node-refresh";
-import { ORIGIN_NAME_KEY, SOURCE_IDS_KEY } from "../../../packages/core/src/subscription/node-source-state";
+} from "@subboost/core/subscription/source-node-refresh";
+import { ORIGIN_NAME_KEY, SOURCE_IDS_KEY } from "@subboost/core/subscription/node-source-state";
 import {
   isMihomoSupportedProxyNode,
   normalizeMihomoVlessForGeneration,
   sanitizeMihomoProxyNode,
-} from "../../../packages/core/src/mihomo/proxy-sanitizer";
-import { parsePlatformProxyLine } from "../../../packages/core/src/parser/platform/parse-platform-proxy-line";
-import type { ParsedNode } from "../../../packages/core/src/types/node";
+} from "@subboost/core/mihomo/proxy-sanitizer";
+import { parsePlatformProxyLine } from "@subboost/core/parser/platform/parse-platform-proxy-line";
+import type { ParsedNode } from "@subboost/core/types/node";
 
 const REALITY_PUBLIC_KEY = "B".repeat(43);
 const WIREGUARD_KEY = `${"C".repeat(43)}=`;
@@ -28,7 +28,7 @@ function ssNode(name: string, patch: Record<string, unknown> = {}): ParsedNode {
   } as ParsedNode;
 }
 
-describe("public core config and refresh branch coverage", () => {
+describe("public core config and refresh", () => {
   it("normalizes persisted config edge cases without accepting malformed entries", () => {
     const options = buildGenerateOptionsFromConfig(
       {

@@ -1,7 +1,5 @@
-// @ts-expect-error public coverage tests render with the public React runtime.
-import * as React from "../../../node_modules/react";
-// @ts-expect-error public coverage tests render with the public ReactDOM server runtime.
-import { renderToStaticMarkup } from "../../../node_modules/react-dom/server";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { BaseConfigYamlError, generateClashConfig } from "@subboost/core/generator";
 import {
@@ -126,7 +124,7 @@ function createNodeHarness(overrides: Record<string, unknown> = {}) {
   return { actions, getState: () => state };
 }
 
-describe("preview components branch coverage", () => {
+describe("preview components", () => {
   it("renders YAML highlighting and large-content plain mode", () => {
     expect(renderToStaticMarkup(React.createElement(YamlHighlight, { content: "" }))).toContain("<pre");
 
@@ -171,7 +169,7 @@ describe("preview components branch coverage", () => {
   });
 });
 
-describe("public UI helper branch coverage", () => {
+describe("public UI helper", () => {
   it("formats dashboard labels and refresh toasts across edge cases", () => {
     expect(formatDashboardDate(null)).toBe("从未");
     expect(formatDashboardDate("not-a-date")).toBe("从未");

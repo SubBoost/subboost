@@ -1,24 +1,24 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { resolveAppVersionInfo } from "../../../packages/server-core/src/app-version";
+import { resolveAppVersionInfo } from "@subboost/server-core/app-version";
 import {
   decryptEncryptedFieldV2,
   encryptEncryptedFieldV2,
-} from "../../../packages/server-core/src/crypto/encrypted-field";
+} from "@subboost/server-core/crypto/encrypted-field";
 import {
   parseAutoUpdateFailureSourceState,
   updateAutoUpdateFailureSourceState,
-} from "../../../packages/server-core/src/subscription/auto-update-failure";
-import { getLastAutoUpdateScheduleMark } from "../../../packages/server-core/src/subscription/auto-update-schedule";
+} from "@subboost/server-core/subscription/auto-update-failure";
+import { getLastAutoUpdateScheduleMark } from "@subboost/server-core/subscription/auto-update-schedule";
 import {
   applyCronUpdateOutcome,
   createCronUpdateAccumulator,
   recordUpdatedSubscriptionUser,
   type CronUpdatedUserSummary,
-} from "../../../packages/server-core/src/subscription/cron-update-summary";
-import { resolveHostnameByDoh } from "../../../packages/server-core/src/subscription/doh-resolver";
-import { looksLikeMissingAnyTLSDetails } from "../../../packages/server-core/src/subscription/fetch-profile-heuristics";
-import { buildManualRefreshFailureResponse } from "../../../packages/server-core/src/subscription/manual-refresh-response";
+} from "@subboost/server-core/subscription/cron-update-summary";
+import { resolveHostnameByDoh } from "@subboost/server-core/subscription/doh-resolver";
+import { looksLikeMissingAnyTLSDetails } from "@subboost/server-core/subscription/fetch-profile-heuristics";
+import { buildManualRefreshFailureResponse } from "@subboost/server-core/subscription/manual-refresh-response";
 
 describe("server-core failure boundary behavior", () => {
   afterEach(() => {
@@ -125,6 +125,7 @@ describe("server-core failure boundary behavior", () => {
     expect(
       looksLikeMissingAnyTLSDetails({
         nodes: [
+          // @ts-expect-error legacy sources supply a scalar ALPN before normalization
           {
             name: "AnyTLS",
             type: "anytls",
@@ -144,7 +145,7 @@ describe("server-core failure boundary behavior", () => {
   it("falls back to the adapter node limit in a quota response", () => {
     expect(
       buildManualRefreshFailureResponse({
-        refreshResult: { ok: false, reason: "quota_exceeded" },
+        refreshResult: { ok: false, reason: "node_quota_exceeded", nodeCount: 10001 },
         maxNodesPerSubscription: 10_000,
       })
     ).toEqual({

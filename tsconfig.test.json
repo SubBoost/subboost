@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "incremental": false },
+  "include": [
+    "local/next-env.d.ts",
+    "local/**/*.test.ts", "local/**/*.test.tsx",
+    "packages/**/*.test.ts", "packages/**/*.test.tsx",
+    "test/**/*.ts", "test/**/*.tsx", "playwright.config.ts",
+    "**/*.test-helpers.ts", "**/*.test-helpers.tsx"
+  ],
+  "exclude": ["**/node_modules", "**/.tmp", "**/coverage", "**/.next/**", "**/dist/**", "**/out/**"]
+}

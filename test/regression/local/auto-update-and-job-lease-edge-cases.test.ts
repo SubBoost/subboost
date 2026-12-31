@@ -41,21 +41,21 @@ vi.mock("@subboost/server-core/subscription", () => ({
   resolveSubscriptionAutoUpdateState: mocks.resolveSubscriptionAutoUpdateState,
 }));
 
-vi.mock("../../../local/src/lib/crypto", () => ({ encryptJson: mocks.encryptJson }));
-vi.mock("../../../local/src/lib/prisma", () => ({ prisma: mocks.prisma }));
-vi.mock("../../../local/src/lib/subscription-service", () => ({
+vi.mock("@local/lib/crypto", () => ({ encryptJson: mocks.encryptJson }));
+vi.mock("@local/lib/prisma", () => ({ prisma: mocks.prisma }));
+vi.mock("@local/lib/subscription-service", () => ({
   buildSubscriptionCacheExpiry: mocks.buildSubscriptionCacheExpiry,
   buildSubscriptionFetchCallbacks: mocks.buildSubscriptionFetchCallbacks,
   MAX_NODES_PER_SUBSCRIPTION: 500,
   readSubscriptionSecrets: mocks.readSubscriptionSecrets,
 }));
 
-import { runLocalSubscriptionAutoUpdateCron } from "../../../local/src/lib/auto-update-service";
+import { runLocalSubscriptionAutoUpdateCron } from "@local/lib/auto-update-service";
 import {
   JobLeaseLostError,
   renewLocalJobLease,
   startLocalJobLeaseHeartbeat,
-} from "../../../local/src/lib/job-lease";
+} from "@local/lib/job-lease";
 
 const now = new Date("2026-08-01T00:00:00.000Z");
 

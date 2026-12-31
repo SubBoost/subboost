@@ -81,7 +81,7 @@ describe("rule catalog deduplication and cache behavior", () => {
     }));
     vi.doMock("@subboost/core/rules/cn-candidate-utils", async () => {
       const actual = await vi.importActual<
-        typeof import("../../../packages/core/src/rules/cn-candidate-utils")
+        typeof import("@subboost/core/rules/cn-candidate-utils")
       >("@subboost/core/rules/cn-candidate-utils");
       return {
         ...actual,
@@ -114,7 +114,7 @@ describe("rule catalog deduplication and cache behavior", () => {
     });
 
     const { buildRuleCatalogDiff, createRuleCatalogService, extractRemoteRuleNames } = await import(
-      "../../../packages/server-core/src/rules/index"
+      "@subboost/server-core/rules/index"
     );
 
     expect(

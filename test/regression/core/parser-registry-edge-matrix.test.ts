@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { canonicalizeParsedNode, pickAliasValue } from "../../../packages/core/src/parser/canonical-fields";
-import { parseClashYaml } from "../../../packages/core/src/parser/clash-yaml";
-import { parseConfigLine } from "../../../packages/core/src/parser/config-line-parser";
+import { canonicalizeParsedNode, pickAliasValue } from "@subboost/core/parser/canonical-fields";
+import { parseClashYaml } from "@subboost/core/parser/clash-yaml";
+import { parseConfigLine } from "@subboost/core/parser/config-line-parser";
 import {
   isClashYamlContent,
   parseConfigLineSubscriptionContent,
   parseLineBasedSubscriptionContent,
   parseSubscriptionContentByRegistry,
-} from "../../../packages/core/src/parser/content-parsers";
-import { parseJsonStringMap } from "../../../packages/core/src/parser/json-utils";
-import { parsePlatformConfigContent } from "../../../packages/core/src/parser/platform/parse-platform-config";
-import { parsePlatformProxyLine } from "../../../packages/core/src/parser/platform/parse-platform-proxy-line";
-import { preprocessSubscriptionContent } from "../../../packages/core/src/parser/preprocess";
+} from "@subboost/core/parser/content-parsers";
+import { parseJsonStringMap } from "@subboost/core/parser/json-utils";
+import { parsePlatformConfigContent } from "@subboost/core/parser/platform/parse-platform-config";
+import { parsePlatformProxyLine } from "@subboost/core/parser/platform/parse-platform-proxy-line";
+import { preprocessSubscriptionContent } from "@subboost/core/parser/preprocess";
 
 const UUID = "11111111-1111-4111-8111-111111111111";
 

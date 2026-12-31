@@ -1,7 +1,5 @@
-// @ts-expect-error public coverage tests render with the public React runtime.
-import * as React from "../../../node_modules/react";
-// @ts-expect-error public coverage tests render with the public ReactDOM server runtime.
-import { renderToStaticMarkup } from "../../../node_modules/react-dom/server";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const captures = vi.hoisted(() => ({
@@ -88,7 +86,7 @@ const baseProps = {
   handleCreateSubscription: vi.fn(),
 };
 
-describe("public SubscriptionLinkDialog branch coverage", () => {
+describe("public SubscriptionLinkDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     captures.buttons = [];

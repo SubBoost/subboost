@@ -54,12 +54,12 @@ vi.mock("@subboost/core/templates", () => ({ getTemplateList: mocks.getTemplateL
 vi.mock("@subboost/core/templates/config-template", () => ({
   validateSubBoostTemplateConfig: mocks.validateSubBoostTemplateConfig,
 }));
-vi.mock("../../../local/src/lib/crypto", () => ({
+vi.mock("@local/lib/crypto", () => ({
   decryptJsonObject: mocks.decryptJsonObject,
   encryptJson: mocks.encryptJson,
 }));
-vi.mock("../../../local/src/lib/prisma", () => ({ prisma: mocks.prisma }));
-vi.mock("../../../local/src/lib/subscription-service", () => ({
+vi.mock("@local/lib/prisma", () => ({ prisma: mocks.prisma }));
+vi.mock("@local/lib/subscription-service", () => ({
   buildSubscriptionCacheExpiry: mocks.buildSubscriptionCacheExpiry,
   buildSubscriptionFetchCallbacks: mocks.buildSubscriptionFetchCallbacks,
   MAX_NODES_PER_SUBSCRIPTION: 500,
@@ -84,8 +84,8 @@ import {
   createTemplate,
   getTemplateDetail,
   listTemplates,
-} from "../../../local/src/lib/template-service";
-import { runLocalSubscriptionAutoUpdateCron } from "../../../local/src/lib/auto-update-service";
+} from "@local/lib/template-service";
+import { runLocalSubscriptionAutoUpdateCron } from "@local/lib/auto-update-service";
 
 const now = new Date("2026-06-14T00:00:00.000Z");
 
@@ -117,7 +117,7 @@ function subscription(overrides: Record<string, unknown> = {}) {
   };
 }
 
-describe("public local services remaining branch coverage", () => {
+describe("public local services remaining", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => undefined);

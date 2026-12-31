@@ -109,10 +109,10 @@ describe("small UI state helper regressions", () => {
     const emptyNonString = {
       id: "empty",
       type: "yaml",
-      content: null,
+      content: null as never,
       parsed: true,
       parsing: false,
-    } as never;
+    } as const;
     expect(isSourcePendingImport(emptyNonString)).toBe(false);
     expect(
       markSourceAsPendingImport({

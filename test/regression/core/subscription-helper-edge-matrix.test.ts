@@ -1,30 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { normalizeRealityShortId } from "../../../packages/core/src/mihomo/reality";
-import { stableJsonStringify } from "../../../packages/core/src/node-identity";
-import { formatNodeNameFromTemplate } from "../../../packages/core/src/node-name-template";
-import { isClientUpdatePlaceholderNode } from "../../../packages/core/src/parser/placeholder";
-import { normalizePortsSpecValue } from "../../../packages/core/src/parser/port-spec";
-import { buildCnRuleCandidatesFromSources } from "../../../packages/core/src/rules/cn-candidate-utils";
-import { parseCustomRuleBatchImport } from "../../../packages/core/src/rules/custom-rule-batch-import";
-import { collectCustomRoutingRuleSets } from "../../../packages/core/src/rules/custom-routing-rule-sets";
-import { builtinIdToType, getBuiltinTemplateId } from "../../../packages/core/src/templates/builtin";
-import { buildGenerateOptionsFromConfig } from "../../../packages/core/src/subscription/config-utils";
+import { normalizeRealityShortId } from "@subboost/core/mihomo/reality";
+import { stableJsonStringify } from "@subboost/core/node-identity";
+import { formatNodeNameFromTemplate } from "@subboost/core/node-name-template";
+import { isClientUpdatePlaceholderNode } from "@subboost/core/parser/placeholder";
+import { normalizePortsSpecValue } from "@subboost/core/parser/port-spec";
+import { buildCnRuleCandidatesFromSources } from "@subboost/core/rules/cn-candidate-utils";
+import { parseCustomRuleBatchImport } from "@subboost/core/rules/custom-rule-batch-import";
+import { collectCustomRoutingRuleSets } from "@subboost/core/rules/custom-routing-rule-sets";
+import { builtinIdToType, getBuiltinTemplateId } from "@subboost/core/templates/builtin";
+import { buildGenerateOptionsFromConfig } from "@subboost/core/subscription/config-utils";
 import {
   createSubscriptionImportErrorInfo,
   extractHttpStatus,
   getSubscriptionImportErrorBadgeText,
   normalizeSubscriptionImportErrorInfo,
-} from "../../../packages/core/src/subscription/import-error";
+} from "@subboost/core/subscription/import-error";
 import {
   NodeNameFilterConfigError,
   normalizeNodeNameFilterConfig,
   resolveNodeNameFilter,
   validateNodeNameFilterConfig,
-} from "../../../packages/core/src/subscription/node-name-filter";
+} from "@subboost/core/subscription/node-name-filter";
 import {
   getNodeSourceIds,
   withNodeSourceId,
-} from "../../../packages/core/src/subscription/node-source-state";
+} from "@subboost/core/subscription/node-source-state";
 import {
   hasSubscriptionUserInfo,
   isPlausibleSubscriptionUserInfo,
@@ -32,10 +32,10 @@ import {
   normalizeSubscriptionUserInfo,
   parseSubscriptionUserInfo,
   resolveSubscriptionUserInfo,
-} from "../../../packages/core/src/subscription/subscription-userinfo";
-import { normalizeSubscriptionUrlInput } from "../../../packages/core/src/subscription/url-input";
-import type { CustomProxyGroup, CustomRule } from "../../../packages/core/src/types/config";
-import type { ParsedNode } from "../../../packages/core/src/types/node";
+} from "@subboost/core/subscription/subscription-userinfo";
+import { normalizeSubscriptionUrlInput } from "@subboost/core/subscription/url-input";
+import type { CustomProxyGroup, CustomRule } from "@subboost/core/types/config";
+import type { ParsedNode } from "@subboost/core/types/node";
 
 function infoNode(name: unknown): ParsedNode {
   return { name, type: "direct" } as never;

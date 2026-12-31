@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { load } from "js-yaml";
-import { CUSTOM_RULE_TYPES, getCustomRuleDefinition, getSourceIpRuleType, hasCommaPayload, isCustomRuleType, supportsNoResolve } from "../../../packages/core/src/rules/custom-rule-types";
-import { normalizeCustomRuleValue, normalizeLogicRulePayload } from "../../../packages/core/src/rules/custom-rule-value";
-import { parseCustomRuleBatchImport } from "../../../packages/core/src/rules/custom-rule-batch-import";
-import { buildGenerateOptionsFromConfig } from "../../../packages/core/src/subscription/config-utils";
-import { generateClashConfig } from "../../../packages/core/src/generator";
-import { configToYaml } from "../../../packages/core/src/generator/yaml";
-import { validateSubBoostTemplateConfig } from "../../../packages/core/src/templates/config-template";
-import { validConfig } from "../../../packages/core/src/templates/config-template.test-helpers";
+import { CUSTOM_RULE_TYPES, getCustomRuleDefinition, getSourceIpRuleType, hasCommaPayload, isCustomRuleType, supportsNoResolve } from "@subboost/core/rules/custom-rule-types";
+import { normalizeCustomRuleValue, normalizeLogicRulePayload } from "@subboost/core/rules/custom-rule-value";
+import { parseCustomRuleBatchImport } from "@subboost/core/rules/custom-rule-batch-import";
+import { buildGenerateOptionsFromConfig } from "@subboost/core/subscription/config-utils";
+import { generateClashConfig } from "@subboost/core/generator";
+import { configToYaml } from "@subboost/core/generator/yaml";
+import { validateSubBoostTemplateConfig } from "@subboost/core/templates/config-template";
+import { validConfig } from "@subboost/core/templates/config-template.test-helpers";
 
 function parse(text: string, defaultType: (typeof CUSTOM_RULE_TYPES)[number] = "DOMAIN") {
   return parseCustomRuleBatchImport({ text, defaultType, defaultTarget: "DIRECT", defaultNoResolve: true, targetOptions: ["DIRECT", "REJECT"], existingRules: [] });

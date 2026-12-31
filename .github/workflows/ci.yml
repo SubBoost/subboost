@@ -1,16 +1,21 @@
 name: CI
 
 on:
+  workflow_call:
   workflow_dispatch:
   pull_request:
   push:
     branches:
       - main
       - "ryan/**"
+      - "!ryan/dev"
+
+permissions:
+  contents: read
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -20,3 +25,13 @@ jobs:
       - run: npm run lint
       - run: npm run test:coverage
       - run: npm run check:local-app
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: sudo apt-get install -y fonts-noto-cjk
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-results
+          path: .tmp/browser-results/
+          retention-days: 7
+          if-no-files-found: ignore

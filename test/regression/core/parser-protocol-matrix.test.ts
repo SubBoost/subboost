@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { looksLikeConfigLine, parseConfigLine } from "../../../packages/core/src/parser/config-line-parser";
+import { looksLikeConfigLine, parseConfigLine } from "@subboost/core/parser/config-line-parser";
 import {
   applyCommonNodeParams,
   applyTransport,
@@ -9,29 +9,29 @@ import {
   parseStringList,
   parseWsHeaders,
   tokenizeConfigLine,
-} from "../../../packages/core/src/parser/config-line-tokenizer";
-import { parseNetch } from "../../../packages/core/src/parser/protocols/netch";
+} from "@subboost/core/parser/config-line-tokenizer";
+import { parseNetch } from "@subboost/core/parser/protocols/netch";
 import {
   parseHeaderRecord,
   normalizeHttpMethod,
   parseBooleanish as parseVmessBooleanish,
   parseObfsHeaderHost,
   splitList,
-} from "../../../packages/core/src/parser/protocols/vmess-utils";
-import { parseHttp, parseSimpleProxy, parseSocks, parseSsh, parseTelegramProxyLink } from "../../../packages/core/src/parser/protocols/simple-proxy";
-import { normalizeSsPlugin, parseSS } from "../../../packages/core/src/parser/protocols/ss";
-import { parseSSR } from "../../../packages/core/src/parser/protocols/ssr";
-import { parseVMess } from "../../../packages/core/src/parser/protocols/vmess";
-import { parseVLESS } from "../../../packages/core/src/parser/protocols/vless";
-import { preprocessSubscriptionContent } from "../../../packages/core/src/parser/preprocess";
-import { parsePlatformProxyLine } from "../../../packages/core/src/parser/platform/parse-platform-proxy-line";
+} from "@subboost/core/parser/protocols/vmess-utils";
+import { parseHttp, parseSimpleProxy, parseSocks, parseSsh, parseTelegramProxyLink } from "@subboost/core/parser/protocols/simple-proxy";
+import { normalizeSsPlugin, parseSS } from "@subboost/core/parser/protocols/ss";
+import { parseSSR } from "@subboost/core/parser/protocols/ssr";
+import { parseVMess } from "@subboost/core/parser/protocols/vmess";
+import { parseVLESS } from "@subboost/core/parser/protocols/vless";
+import { preprocessSubscriptionContent } from "@subboost/core/parser/preprocess";
+import { parsePlatformProxyLine } from "@subboost/core/parser/platform/parse-platform-proxy-line";
 import {
   isMihomoSupportedProxyNode,
   isStandardBase64String,
   normalizeMihomoRealityPublicKey,
   normalizeMihomoVlessForGeneration,
   sanitizeMihomoProxyNode,
-} from "../../../packages/core/src/mihomo/proxy-sanitizer";
+} from "@subboost/core/mihomo/proxy-sanitizer";
 
 const UUID = "11111111-1111-4111-8111-111111111111";
 const REALITY_PUBLIC_KEY = "A".repeat(43);

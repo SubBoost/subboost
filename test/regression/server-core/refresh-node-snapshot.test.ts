@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ParsedNode } from "../../../packages/core/src/types/node";
-import { SOURCE_IDS_KEY } from "../../../packages/core/src/subscription/node-source-state";
-import { refreshNodeSnapshot } from "../../../packages/server-core/src/subscription/refresh-node-snapshot";
+import type { ParsedNode } from "@subboost/core/types/node";
+import { SOURCE_IDS_KEY } from "@subboost/core/subscription/node-source-state";
+import { refreshNodeSnapshot } from "@subboost/server-core/subscription/refresh-node-snapshot";
 
 type RefreshNodeSnapshotOptions = Parameters<typeof refreshNodeSnapshot>[0];
 type FetchUrlNodes = RefreshNodeSnapshotOptions["fetchUrlNodes"];
@@ -23,7 +23,7 @@ const baseNode: ParsedNode = {
   password: "secret",
 };
 
-describe("public server-core rules extra branch coverage", () => {
+describe("public server-core rules extra", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.doUnmock("@subboost/core/rules-database");
@@ -67,7 +67,7 @@ describe("public server-core rules extra branch coverage", () => {
       ],
     }));
 
-    const { buildRuleCatalogDiff } = await import("../../../packages/server-core/src/rules/index");
+    const { buildRuleCatalogDiff } = await import("@subboost/server-core/rules/index");
 
     const diff = buildRuleCatalogDiff({
       geosite: ["remote-only"],
@@ -98,7 +98,7 @@ describe("public server-core rules extra branch coverage", () => {
       .mockRejectedValueOnce("string boom");
 
     const { createRuleCatalogService, RuleIndexUnavailableError } = await import(
-      "../../../packages/server-core/src/rules/index"
+      "@subboost/server-core/rules/index"
     );
     const service = createRuleCatalogService({ now: () => now, cacheTtlMs: 1 });
 
@@ -141,7 +141,7 @@ describe("public server-core rules extra branch coverage", () => {
       return textResponse("", 404);
     }) as unknown as typeof fetch;
     const { createRuleCatalogService, RuleIndexUnavailableError } = await import(
-      "../../../packages/server-core/src/rules/index"
+      "@subboost/server-core/rules/index"
     );
     const service = createRuleCatalogService({ fetchImpl, now: () => 1_000, cacheTtlMs: 1 });
 
@@ -160,7 +160,7 @@ describe("public server-core rules extra branch coverage", () => {
   });
 });
 
-describe("public refreshNodeSnapshot extra branch coverage", () => {
+describe("public refreshNodeSnapshot extra", () => {
   it("clears stale source userinfo and skips optional supplemental userinfo fetches", async () => {
     const fetchUrlNodes = vi.fn(async () => ({
       ok: true,

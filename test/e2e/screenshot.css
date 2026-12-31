@@ -1,0 +1,2 @@
+/* Keep text metrics consistent on Linux builders with different system UI fonts. */
+* { font-family: "Noto Sans CJK SC", sans-serif !important; }

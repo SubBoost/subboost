@@ -44,7 +44,7 @@ function trojanNode(name: string, patch: Record<string, unknown> = {}): ParsedNo
   } as unknown as ParsedNode;
 }
 
-describe("public core generator extra branch coverage", () => {
+describe("public core generator extra", () => {
   it("generates advanced and custom proxy group variants with real policy targets", () => {
     const groups = generateProxyGroups({
       nodes: [ssNode("Alpha"), ssNode("剩余流量：100 GB")],
@@ -406,7 +406,7 @@ describe("public core generator extra branch coverage", () => {
   });
 });
 
-describe("public source refresh extra branch coverage", () => {
+describe("public source refresh extra", () => {
   it("preserves user names, skips deleted fresh nodes, and records refresh rename maps", () => {
     const prepared = prepareSourceParsedNodes(
       [

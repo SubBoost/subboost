@@ -5,7 +5,6 @@ import { refreshNodeSnapshot } from "./refresh-node-snapshot";
 import { importSubscriptionFromUrl } from "./source-import";
 import type { ParsedNode } from "@subboost/core/types/node";
 import { SOURCE_IDS_KEY } from "@subboost/core/subscription/node-source-state";
-import * as parser from "@subboost/core/parser";
 
 const node: ParsedNode = {
   name: "node-a",
@@ -584,110 +583,4 @@ describe("refreshNodeSnapshot", () => {
     expect(result.subscriptionInfo).not.toHaveProperty("planName");
   });
 
-  it("records URL failures from message, fetch error, parse error, and default fallback", async () => {
-    const fetchUrlNodes = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: false,
-        nodes: [],
-        errorInfo: {
-          category: "network",
-          message: "HTTP 500",
-        },
-        responseStatus: 500,
-      })
-      .mockResolvedValueOnce({
-        ok: false,
-        nodes: [],
-        error: "fetch failed",
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        nodes: [],
-        errors: ["parse failed"],
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        nodes: [],
-      });
-
-    const result = await refreshNodeSnapshot({
-      config: {
-        sources: [
-          { id: "message", type: "url", content: "https://message.example.com/sub" },
-          { id: "fetch", type: "url", content: "https://fetch.example.com/sub" },
-          { id: "parse", type: "url", content: "https://parse.example.com/sub" },
-          { id: "default", type: "url", content: "https://default.example.com/sub" },
-        ],
-      },
-      urls: [],
-      storedNodes: [],
-      fetchUrlNodes,
-    });
-
-    expect(result.failedSources).toEqual([
-      expect.objectContaining({ id: "message", errorMessage: "HTTP 500", errorCategory: "network", httpStatus: 500 }),
-      expect.objectContaining({ id: "fetch", errorMessage: "fetch failed" }),
-      expect.objectContaining({ id: "parse", errorMessage: "parse failed", errorCategory: "parse" }),
-      expect.objectContaining({ id: "default", errorMessage: "未解析到可用节点" }),
-    ]);
-    expect(result.failedSourceCount).toBe(4);
-    expect(result.usedUrlFetch).toBe(false);
-  });
-
-  it("skips supplemental provider userinfo when no headers are returned", async () => {
-    const fetchUrlUserInfo = vi.fn(async () => undefined);
-
-    const result = await refreshNodeSnapshot({
-      config: {
-        sources: [
-          {
-            id: "provider",
-            type: "url",
-            content: "https://provider.example.com/sub",
-            useProxyProviders: true,
-            userinfoUrl: "https://provider.example.com/userinfo",
-          },
-        ],
-      },
-      urls: [],
-      storedNodes: [],
-      fetchUrlNodes: vi.fn(),
-      fetchUrlUserInfo,
-    });
-
-    expect(fetchUrlUserInfo).toHaveBeenCalledTimes(1);
-    expect(result.subscriptionInfo).toEqual({});
-    expect(result.detachedSourceCount).toBe(0);
-    expect(result.refreshedSourceCount).toBe(0);
-  });
-
-  it("records non-Error static parse exceptions with the generic parse message", async () => {
-    vi.spyOn(parser, "parseSubscription").mockImplementationOnce(() => {
-      throw "bad parser";
-    });
-
-    const result = await refreshNodeSnapshot({
-      config: {
-        sources: [
-          {
-            id: "static-throw",
-            type: "nodes",
-            content: "trojan://secret@static.example.com:443#Static",
-          },
-        ],
-      },
-      urls: [],
-      storedNodes: [],
-      fetchUrlNodes: vi.fn(),
-    });
-
-    expect(result.failedSources).toEqual([
-      expect.objectContaining({
-        id: "static-throw",
-        errorCategory: "parse",
-        errorMessage: "解析失败",
-      }),
-    ]);
-  });
 });
