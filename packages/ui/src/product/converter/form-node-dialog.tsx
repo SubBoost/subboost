@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import {
   applyFormNodeValues, createTailscaleStateDir, formNodeFields, formNodeProtocols,
   hasDuplicateTailscaleStateDir, readFormNodeValues, sshAuthFor,
@@ -91,6 +91,7 @@ export function FormNodeDialog({
   const values = { ...initial, ...endpoint, ...drafts[protocol] };
   const [errors, setErrors] = useState<FormNodeValues>({});
   const [confirming, setConfirming] = useState(false);
+  const [editingCredential, setEditingCredential] = useState<string | null>(null);
   const fields = useRef<HTMLFormElement>(null);
   const focusError = useRef(false);
 
@@ -182,10 +183,29 @@ export function FormNodeDialog({
                   </div>
                 );
               }
+              // Keep site login credentials out of the node draft, even when autocomplete is ignored.
+              const onChange = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+                const input = event.currentTarget;
+                if (input !== input.ownerDocument.activeElement || input.matches(":is(:autofill, :-webkit-autofill)")) {
+                  input.value = value;
+                  return;
+                }
+                update(key, input.value);
+              };
+              const credential = kind === "secret" || key === "username" || key === "private-key";
+              const inputProps = {
+                ...nodeInput,
+                value,
+                onChange,
+                ...(credential && {
+                  readOnly: editingCredential !== key,
+                  onFocus: () => setEditingCredential(key),
+                  onBlur: () => setEditingCredential(null),
+                }),
+              };
               if (kind === "secret") {
                 return <PasswordField key={key} label={fieldLabel} required={required} error={errors[key]}
-                  fieldClassName={fieldClass} {...nodeInput} autoComplete="new-password"
-                  value={value} onChange={(event) => update(key, event.target.value)} />;
+                  fieldClassName={fieldClass} {...inputProps} autoComplete="new-password" />;
               }
               const multiline = kind === "list" || kind === "multiline";
               const sharedStateDir = key === "state-dir" && hasDuplicateTailscaleStateDir(value, tailscaleStateDirs);
@@ -196,10 +216,10 @@ export function FormNodeDialog({
                     <span role="status" className="text-amber-300">另一个 Tailscale 节点使用同一状态目录，可能共享登录状态。</span>
                   ) : undefined}>
                   {multiline ? (
-                    <Textarea {...nodeInput} value={value} onChange={(event) => update(key, event.target.value)}
+                    <Textarea {...inputProps}
                       className={cn("min-h-0 font-mono text-xs", kind === "list" ? "h-10 py-0.5" : "h-24 py-2 sm:h-36")} />
                   ) : (
-                    <Input {...nodeInput} value={value} onChange={(event) => update(key, event.target.value)}
+                    <Input {...inputProps}
                       inputMode={kind === "port" ? "numeric" : undefined} />
                   )}
                 </FormField>

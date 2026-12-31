@@ -17,12 +17,17 @@ test("SSH keys are isolated from password and other protocol drafts", async ({ p
   await d.getByLabel(/节点名称 name/).fill("tsubasa-webrtc");
   await d.getByLabel(/服务器 server/).fill("203.0.113.4");
   await d.getByLabel(/端口 port/).fill("22");
+  await user.click();
   await user.fill("demo");
+  await pass.focus();
   await pass.fill("test-password");
   await button(d, "私钥").click();
   await expect(pass).toHaveCount(0);
+  await key.click();
   await key.fill("unsaved-key");
-  await d.getByLabel(/私钥口令/).fill("unsaved-phrase");
+  const phrase = d.getByLabel(/私钥口令/);
+  await phrase.click();
+  await phrase.fill("unsaved-phrase");
   await button(d, "WireGuard").click();
   await expect(key).toHaveValue("");
   await button(d, "HTTP(S)").click();

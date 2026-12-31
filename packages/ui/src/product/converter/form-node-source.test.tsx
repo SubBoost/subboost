@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFormNodes, type FormNode } from "@subboost/core/subscription/form-node-source";
 import { useUIStore } from "@subboost/ui/store/ui-store";
@@ -29,7 +29,9 @@ function field(label: RegExp) {
 }
 
 function change(label: RegExp, value: string) {
-  fireEvent.change(field(label), { target: { value } });
+  const input = field(label);
+  act(() => input.focus());
+  fireEvent.change(input, { target: { value } });
 }
 
 function enterEndpoint(name: string, server: string, port: string) {
@@ -135,6 +137,34 @@ describe("form node dialog", () => {
       type: "snell", name: "Snell #1", server: "local.subboost.test", port: 443,
       psk: "sample-psk-123", userkey: "sample", version: 6,
     });
+  });
+
+  it("ignores background login fills and keeps the original node credentials when editing", () => {
+    const { onApply } = openDialog({ ...ssh, password: "node-secret" });
+    const user = field(/^用户名/);
+    const password = field(/^密码 password/);
+    expect(user.readOnly).toBe(true);
+    expect(password.readOnly).toBe(true);
+    fireEvent.input(user, { target: { value: "site-account" } });
+    fireEvent.input(password, { target: { value: "site-password" } });
+    expect(user.value).toBe(ssh.username);
+    expect(password.value).toBe("node-secret");
+    click("应用修改");
+    expect(onApply).toHaveBeenCalledExactlyOnceWith({ ...ssh, password: "node-secret" });
+  });
+
+  it("rejects browser-marked autofill even on a focused node field, then allows manual input", () => {
+    openDialog();
+    click("SOCKS5");
+    const user = field(/^用户名/);
+    act(() => user.focus());
+    const matches = vi.spyOn(user, "matches").mockReturnValueOnce(true);
+    fireEvent.input(user, { target: { value: "site-account" } });
+    expect(matches).toHaveBeenCalledWith(expect.stringContaining(":autofill"));
+    matches.mockRestore();
+    expect(user.value).toBe("");
+    change(/^用户名/, "node-account");
+    expect(user.value).toBe("node-account");
   });
 
   it("shares endpoints but keeps drafts and credentials separate across protocols", () => {

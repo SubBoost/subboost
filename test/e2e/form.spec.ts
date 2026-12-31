@@ -107,3 +107,66 @@ test("discard is reversible until explicitly confirmed", async ({ page }) => {
   await button(d, "取消").click();
   await expect(d).toBeHidden();
 });
+
+function simulateLoginFill(input: Locator) {
+  return input.evaluate(element => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setter.call(element, "site-login");
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+test("Chromium autofill cannot overwrite a focused node password", async ({ page, context }) => {
+  const d = await openForm(page);
+  await button(d, "SOCKS5").click();
+  const user = d.getByLabel(/用户名 username/);
+  const password = d.getByLabel(/密码 password/);
+  await user.click();
+  await user.fill("node-account");
+  await user.press("Tab");
+  await expect(password).toBeFocused();
+  await password.fill("node-password");
+
+  // Exercise the browser autofill selector without reading or storing any login.
+  const session = await context.newCDPSession(page);
+  await session.send("DOM.enable");
+  await session.send("CSS.enable");
+  const { root } = await session.send("DOM.getDocument");
+  const { nodeId } = await session.send("DOM.querySelector", {
+    nodeId: root.nodeId, selector: "[role=dialog] input[type=password]:focus",
+  });
+  await session.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["autofill"] });
+  expect(await password.evaluate(input => input.matches(":autofill"))).toBe(true);
+  await simulateLoginFill(password);
+  await expect(password).toHaveValue("node-password");
+  await session.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+  await session.detach();
+  await password.fill("updated");
+  await expect(password).toHaveValue("updated");
+  await expect(user).toHaveValue("node-account");
+});
+
+test("node fields ignore background login fills without overwriting manual credentials", async ({ page }) => {
+  const d = await openForm(page);
+  for (const protocol of ["SSH", "SOCKS5", "HTTP(S)", "Naive"]) {
+    await button(d, protocol).click();
+    const user = d.getByLabel(/用户名 username/);
+    const password = d.getByLabel(/密码 password/);
+    for (const input of [user, password]) {
+      await expect(input).not.toBeEditable();
+      await simulateLoginFill(input);
+      await expect(input).toHaveValue("");
+    }
+    await user.click();
+    await user.fill("node-account");
+    await password.click();
+    await expect(user).not.toBeEditable();
+    await password.fill("node-secret");
+    await button(d, "显示密码").click();
+    await expect(password).toHaveAttribute("type", "text");
+    await expect(password).toHaveValue("node-secret");
+    await button(d, "隐藏密码").click();
+    await expect(password).toHaveAttribute("type", "password");
+    await expect(user).toHaveValue("node-account");
+  }
+});
