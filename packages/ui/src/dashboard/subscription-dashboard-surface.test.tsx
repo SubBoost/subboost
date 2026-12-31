@@ -171,25 +171,29 @@ describe("subscription dashboard", () => {
 
   it("persists a source failure notice by user and subscription across mounts", async () => {
     const first = await load(adapter([disabled]));
-    expect(localStorage.getItem("subboost:notice:auto_update_disabled:user-1:sub-2")).toBe(disabledAt + ":fetch_failed");
+    const key = "subboost:notice:auto_update_disabled:user-1:sub-2";
+    await waitFor(() => expect(localStorage.getItem(key)).toBe(disabledAt + ":fetch_failed"));
     expect(dialogs.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "自动更新已关闭", variant: "warning" }));
     first.unmount();
+    const get = vi.spyOn(localStorage, "getItem");
     await load(adapter([disabled]));
+    await waitFor(() => expect(get).toHaveBeenCalledWith(key));
     expect(dialogs.toast).toHaveBeenCalledTimes(1);
   });
 
   it("deduplicates repeated events on the same page when storage is unavailable", async () => {
     const get = vi.spyOn(localStorage, "getItem").mockImplementation(() => { throw new Error("blocked"); });
     const view = await load(adapter([disabled]));
+    await waitFor(() => expect(dialogs.toast).toHaveBeenCalledTimes(1));
     const same = { ...disabled, name: "Renamed" };
     view.rerender(<SubscriptionDashboardSurface adapter={adapter([same])} />);
     await screen.findByText("Renamed");
-    expect(get).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
     expect(dialogs.toast).toHaveBeenCalledTimes(1);
     const next = { ...same, name: "New event", autoUpdateState: { ...same.autoUpdateState, disabledAt: "2026-02-01" } };
     view.rerender(<SubscriptionDashboardSurface adapter={adapter([next])} />);
     await screen.findByText("New event");
-    expect(dialogs.toast).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(dialogs.toast).toHaveBeenCalledTimes(2));
   });
 
   it.each([
@@ -198,6 +202,7 @@ describe("subscription dashboard", () => {
     [quotaDisabled, { ...quotaDisabled, id: "sub-3", name: "Another" }],
   ])("separates recovery guidance for each disabled cause in batch %#", async (first, second) => {
     await load(adapter([first, second]));
+    await waitFor(() => expect(dialogs.toast).toHaveBeenCalledTimes(1));
     expect(dialogs.toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       title: "2 个订阅的自动更新已关闭", variant: "warning",
     }));
